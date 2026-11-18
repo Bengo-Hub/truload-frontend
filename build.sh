@@ -106,19 +106,10 @@ elif [[ -f "KubeSecrets/devENV.yml" ]]; then
   info "CI/CD deployment - skipping KubeSecrets/devENV.yml (managed by deployment workflow)"
 fi
 
-# Create minimal environment secret for frontend (even though no database needed)
-# The Helm chart expects envFromSecret to exist
-step "Creating/updating environment secret for frontend..."
-kubectl -n "$NAMESPACE" create secret generic "$ENV_SECRET_NAME" \
-  --from-literal=NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL}" \
-  --from-literal=NEXT_PUBLIC_WS_URL="${NEXT_PUBLIC_WS_URL}" \
-  --from-literal=NODE_ENV="production" \
-  --from-literal=APP_NAME="${APP_NAME}" \
-  --dry-run=client -o yaml | kubectl apply -f - || warn "Environment secret creation failed"
-ok "Environment secret configured"
-
-# Create registry pull secret if credentials provided
-if [[ -n "${REGISTRY_USERNAME:-}" && -n "${REGISTRY_PASSWORD:-}" ]]; then
+# registry-credentials is sealed in devops-k8s (registry-credentials.yml writes it); create it here
+# only in a namespace that has no SealedSecret for it yet.
+if [[ -n "${REGISTRY_USERNAME:-}" && -n "${REGISTRY_PASSWORD:-}" ]] \
+  && [[ -z "$(kubectl -n "$NAMESPACE" get secret registry-credentials -o jsonpath='{.metadata.ownerReferences[?(@.kind=="SealedSecret")].name}' 2>/dev/null)" ]]; then
   kubectl -n "$NAMESPACE" create secret docker-registry registry-credentials \
     --docker-server="$REGISTRY_SERVER" \
     --docker-username="$REGISTRY_USERNAME" \
@@ -132,6 +123,24 @@ if [[ ! -d "$DEVOPS_DIR" ]]; then
   CLONE_URL="https://github.com/${DEVOPS_REPO}.git"
   [[ -n $TOKEN ]] && CLONE_URL="https://x-access-token:${TOKEN}@github.com/${DEVOPS_REPO}.git"
   git clone "$CLONE_URL" "$DEVOPS_DIR" || warn "Unable to clone devops repo for helm values update"
+fi
+
+# Environment Secret for the frontend (the Helm chart's envFromSecret). It is a SealedSecret in
+# devops-k8s; this step never writes the live Secret. seal-desired.sh adds a key the Secret lacks
+# (sealed, committed, synced) and leaves existing values alone, so a normal deploy changes nothing.
+step "Checking environment secret ${ENV_SECRET_NAME}..."
+if [[ -f "$DEVOPS_DIR/scripts/sealing/seal-desired.sh" ]]; then
+  kubectl -n "$NAMESPACE" create secret generic "$ENV_SECRET_NAME" \
+    --from-literal=NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL}" \
+    --from-literal=NEXT_PUBLIC_WS_URL="${NEXT_PUBLIC_WS_URL}" \
+    --from-literal=NODE_ENV="production" \
+    --from-literal=APP_NAME="${APP_NAME}" \
+    --dry-run=client -o json \
+    | GIT_USER="$GIT_USER" GIT_EMAIL="$GIT_EMAIL" bash "$DEVOPS_DIR/scripts/sealing/seal-desired.sh" "$NAMESPACE" "$ENV_SECRET_NAME" "$APP_NAME" \
+    && ok "Environment secret is sealed and current" \
+    || warn "Sealing ${ENV_SECRET_NAME} failed; the live Secret was not changed"
+else
+  warn "devops-k8s sealing scripts not available; ${ENV_SECRET_NAME} left as it is"
 fi
 
 # Update Helm values using centralized script
