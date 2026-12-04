@@ -134,7 +134,8 @@ export async function downloadReport(
   const fallbackContentType = format === 'pdf' ? 'application/pdf'
     : format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     : 'text/csv';
-  const contentType = response.headers['content-type'] || fallbackContentType;
+  const headerType = response.headers['content-type'];
+  const contentType = typeof headerType === 'string' && headerType ? headerType : fallbackContentType;
 
   return {
     blob: response.data as Blob,
