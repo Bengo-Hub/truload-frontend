@@ -21,6 +21,7 @@ import { buildEatDateRange } from '@/lib/utils/dateRange';
 import { exportToCSV } from '@/lib/utils/export';
 import { formatFee } from '@/lib/weighing-utils';
 import type { SearchWeighingParams, WeighingTransaction } from '@/lib/api/weighing';
+import type { OverloadTypeFilter } from '@/lib/api/dashboard';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { QUERY_KEYS } from '@/lib/query/config';
 import { useEffect, useState, useMemo, useCallback } from 'react';
@@ -54,6 +55,7 @@ export default function TicketsTab() {
   const [stateFilter, setStateFilter] = useState('all');
   const [stationFilter, setStationFilter] = useState('all');
   const [axleTypeFilter, setAxleTypeFilter] = useState('all');
+  const [overloadTypeFilter, setOverloadTypeFilter] = useState('all');
   const [searchReg, setSearchReg] = useState('');
   const [searchTicketNo, setSearchTicketNo] = useState('');
 
@@ -93,6 +95,7 @@ export default function TicketsTab() {
     stateFilter,
     stationFilter,
     axleTypeFilter,
+    overloadTypeFilter,
     dateFrom,
     dateTo,
     timeFrom,
@@ -131,6 +134,11 @@ export default function TicketsTab() {
       params.axleConfiguration = axleTypeFilter;
     }
 
+    // Overload type filter (gross, axle only, both, ...)
+    if (overloadTypeFilter !== 'all') {
+      params.overloadType = overloadTypeFilter as OverloadTypeFilter;
+    }
+
     // Vehicle reg search
     if (appliedSearchReg) {
       params.vehicleRegNo = appliedSearchReg;
@@ -156,6 +164,7 @@ export default function TicketsTab() {
     statusFilter,
     stateFilter,
     axleTypeFilter,
+    overloadTypeFilter,
     appliedSearchReg,
     appliedSearchTicketNo,
     dateFrom,
@@ -187,6 +196,7 @@ export default function TicketsTab() {
     stateFilter !== 'all' ||
     stationFilter !== 'all' ||
     axleTypeFilter !== 'all' ||
+    overloadTypeFilter !== 'all' ||
     searchReg ||
     searchTicketNo
   );
@@ -205,6 +215,7 @@ export default function TicketsTab() {
     setStateFilter('all');
     setStationFilter('all');
     setAxleTypeFilter('all');
+    setOverloadTypeFilter('all');
     setSearchReg('');
     setSearchTicketNo('');
     setAppliedSearchReg('');
@@ -399,6 +410,8 @@ export default function TicketsTab() {
         onStationFilterChange={setStationFilter}
         axleTypeFilter={axleTypeFilter}
         onAxleTypeFilterChange={setAxleTypeFilter}
+        overloadTypeFilter={overloadTypeFilter}
+        onOverloadTypeFilterChange={setOverloadTypeFilter}
         searchReg={searchReg}
         onSearchRegChange={setSearchReg}
         searchTicketNo={searchTicketNo}

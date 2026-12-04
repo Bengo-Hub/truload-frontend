@@ -5,6 +5,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { StatusBadge } from '@/components/weighing';
 import type { WeighingTransaction } from '@/lib/api/weighing';
 import { cn } from '@/lib/utils';
+import { ticketComplianceCode } from '@/lib/weighing/overloadType';
+import { OverloadTypeBadge } from '@/components/weighing/OverloadTypeBadge';
 import { AlertTriangle, Camera, CheckCircle2, Eye, Loader2, Printer } from 'lucide-react';
 
 interface TicketsLineViewProps {
@@ -17,11 +19,8 @@ interface TicketsLineViewProps {
   onPrint?: (ticket: WeighingTransaction) => void;
 }
 
-function getComplianceStatus(ticket: WeighingTransaction): 'LEGAL' | 'WARNING' | 'OVERLOAD' {
-  if (ticket.isCompliant) return 'LEGAL';
-  if (ticket.overloadKg > 2000) return 'OVERLOAD';
-  return 'WARNING';
-}
+/** Status comes from the server's controlStatus and overloadType, never from a kg threshold. */
+const getComplianceStatus = ticketComplianceCode;
 
 function formatDateTime(dateStr: string) {
   return new Date(dateStr).toLocaleString('en-KE', {
@@ -98,6 +97,7 @@ function TicketLineCard({ ticket, onView, onPrint, canRead, canPrint }: { ticket
               {ticket.vehicleRegNumber}
             </span>
             <StatusBadge status={compliance} />
+            <OverloadTypeBadge type={ticket.overloadType} />
           </div>
 
           {/* Ticket number */}

@@ -64,17 +64,16 @@ export function getScaleStatusColor(status: ScaleStatus): string {
 // ============================================================================
 
 /**
- * Calculate overall compliance status from group results and GVW
+ * Overall compliance status, using the server's rule (AxleGroupAggregationService):
+ * the gross weight over its effective limit is OVERLOAD; an axle group over or near its limit
+ * while the gross weight is inside tolerance is WARNING (an axle overload, not a gross one).
  */
 export function calculateOverallStatus(
   groupResults: AxleGroupResult[],
   gvwOverloadKg: number
 ): ComplianceStatus {
-  const hasOverload = groupResults.some((g) => g.status === 'OVERLOAD') || gvwOverloadKg > 0;
-  const hasWarning = groupResults.some((g) => g.status === 'WARNING');
-
-  if (hasOverload) return 'OVERLOAD';
-  if (hasWarning) return 'WARNING';
+  if (gvwOverloadKg > 0) return 'OVERLOAD';
+  if (groupResults.some((g) => g.status === 'OVERLOAD' || g.status === 'WARNING')) return 'WARNING';
   return 'LEGAL';
 }
 

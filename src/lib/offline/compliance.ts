@@ -49,13 +49,26 @@ export interface GroupResult {
   status: 'LEGAL' | 'WARNING' | 'OVERLOAD';
 }
 
+/** What was overloaded; same values as the server's WeighingTransaction.OverloadType. */
+export type OverloadType = 'none' | 'gross' | 'axle' | 'both';
+
+/** Mirrors OverloadTypes.Classify on the server. */
+export function classifyOverload(grossOverloadKg: number, axleGroupsOverloaded: number): OverloadType {
+  if (grossOverloadKg > 0) return axleGroupsOverloaded > 0 ? 'both' : 'gross';
+  return axleGroupsOverloaded > 0 ? 'axle' : 'none';
+}
+
 export interface ProvisionalComplianceResult {
   provisional: true;
   isCompliant: boolean;
   overallStatus: 'LEGAL' | 'WARNING' | 'OVERLOAD';
+  overloadType: OverloadType;
+  /** Largest axle group overload beyond the operational allowance (0 when none). */
+  axleOverloadKg: number;
   gvwMeasuredKg: number;
   gvwPermissibleKg: number;
   gvwToleranceKg: number;
+  gvwToleranceDisplay: string;
   gvwEffectiveLimitKg: number;
   gvwOverloadKg: number;
   operationalToleranceKg: number;
@@ -259,23 +272,43 @@ export function computeProvisionalCompliance(input: ComplianceInput): Provisiona
   const gvwMeasuredKg = axles.reduce((s, a) => s + a.measuredWeightKg, 0);
   const gvwPermissibleKg = input.gvwPermissibleKg;
   // Per-config GVW override (>= 1000kg) wins; else regulatory GVW tolerance.
-  const gvwToleranceKg =
-    input.gvwConfigToleranceKg != null && input.gvwConfigToleranceKg >= 1000
-      ? input.gvwConfigToleranceKg
-      : toleranceKgOf(getTolerance(toleranceSettings, legalFramework, 'GVW'), gvwPermissibleKg);
+  const usesConfigOverride = input.gvwConfigToleranceKg != null && input.gvwConfigToleranceKg >= 1000;
+  const gvwSetting = usesConfigOverride ? null : getTolerance(toleranceSettings, legalFramework, 'GVW');
+  const gvwToleranceKg = usesConfigOverride
+    ? input.gvwConfigToleranceKg!
+    : toleranceKgOf(gvwSetting, gvwPermissibleKg);
+  // Same wording as the server's GvwToleranceDisplay.
+  const gvwToleranceDisplay = usesConfigOverride
+    ? `${gvwToleranceKg.toLocaleString()} kg (config)`
+    : !gvwSetting || gvwToleranceKg === 0
+      ? '0% (strict)'
+      : gvwSetting.tolerancePercentage > 0
+        ? `${gvwSetting.tolerancePercentage}%`
+        : `${gvwToleranceKg.toLocaleString()} kg`;
   const gvwEffectiveLimitKg = gvwPermissibleKg + gvwToleranceKg;
   const gvwOverloadKg = Math.max(0, gvwMeasuredKg - gvwEffectiveLimitKg);
 
-  const anyOverload = gvwOverloadKg > 0 || groupResults.some((g) => g.overloadKg > 0);
-  const maxOverload = Math.max(gvwOverloadKg, ...groupResults.map((g) => g.overloadKg), 0);
+  // Overall decision mirrors AxleGroupAggregationService.CalculateComplianceAsync:
+  //   gross over its effective limit                 -> OVERLOAD (fees, yard, prosecution)
+  //   gross inside, an axle group over the allowance -> WARNING (axle overload)
+  //   gross inside, a group only within the allowance -> WARNING
+  //   otherwise                                      -> LEGAL
+  const axleGroupsOverloaded = groupResults.filter((g) => g.status === 'OVERLOAD').length;
+  const overallStatus: 'LEGAL' | 'WARNING' | 'OVERLOAD' =
+    gvwOverloadKg > 0 ? 'OVERLOAD'
+      : groupResults.some((g) => g.status !== 'LEGAL') ? 'WARNING'
+      : 'LEGAL';
 
   return {
     provisional: true,
-    isCompliant: !anyOverload,
-    overallStatus: determineStatus(maxOverload, operationalToleranceKg),
+    isCompliant: overallStatus === 'LEGAL',
+    overallStatus,
+    overloadType: classifyOverload(gvwOverloadKg, axleGroupsOverloaded),
+    axleOverloadKg: Math.max(0, ...groupResults.filter((g) => g.status === 'OVERLOAD').map((g) => g.overloadKg)),
     gvwMeasuredKg,
     gvwPermissibleKg,
     gvwToleranceKg,
+    gvwToleranceDisplay,
     gvwEffectiveLimitKg,
     gvwOverloadKg,
     operationalToleranceKg,

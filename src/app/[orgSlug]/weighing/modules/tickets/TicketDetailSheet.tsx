@@ -29,6 +29,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { WeighingTransaction } from '@/lib/api/weighing';
 import { formatFee } from '@/lib/weighing-utils';
 import { cn } from '@/lib/utils';
+import { mayFlagAxles, ticketDisplayStatus } from '@/lib/weighing/overloadType';
+import { OverloadTypeBadge } from '@/components/weighing/OverloadTypeBadge';
 import { CheckCircle2, Loader2, Printer, Receipt, XCircle } from 'lucide-react';
 
 interface TicketDetailSheetProps {
@@ -118,6 +120,8 @@ export default function TicketDetailSheet({
   const [rejectReason, setRejectReason] = useState('');
 
   if (!ticket) return null;
+  const displayStatus = ticketDisplayStatus(ticket);
+  const flagAxles = mayFlagAxles(ticket.overloadType);
 
   const handleRejectConfirm = async () => {
     if (!ticket || !onRejectToleranceException || !rejectReason.trim()) return;
@@ -284,25 +288,36 @@ export default function TicketDetailSheet({
               {/* Enforcement: Compliance Status */}
               <div className="flex items-center gap-3 p-3 rounded-lg border bg-gray-50">
                 <Image
-                  src={ticket.isCompliant
+                  src={displayStatus === 'compliant'
                     ? '/images/weighing/greenbutton.png'
-                    : ticket.overloadKg > 2000
+                    : displayStatus === 'overloaded'
                     ? '/images/weighing/redbutton.jpg'
                     : '/images/weighing/tagged.png'
                   }
-                  alt={ticket.isCompliant ? 'Compliant' : 'Non-compliant'}
+                  alt={displayStatus === 'compliant' ? 'Compliant' : 'Non-compliant'}
                   width={36}
                   height={36}
                   className="shrink-0"
                 />
                 <div>
-                  <StatusBadge status={ticket.controlStatus} />
-                  {ticket.isCompliant && (
+                  <div className="flex items-center gap-2">
+                    <StatusBadge status={ticket.controlStatus} />
+                    <OverloadTypeBadge type={ticket.overloadType} />
+                  </div>
+                  {displayStatus === 'compliant' && (
                     <p className="text-sm text-green-600 font-medium mt-0.5">Vehicle is compliant</p>
                   )}
-                  {!ticket.isCompliant && ticket.overloadKg > 0 && (
+                  {displayStatus !== 'compliant' && ticket.overloadKg > 0 && (
                     <p className="text-sm text-red-600 font-medium mt-0.5">
-                      Overloaded by {formatWeight(ticket.overloadKg)}
+                      GVW overloaded by {formatWeight(ticket.overloadKg)}
+                    </p>
+                  )}
+                  {flagAxles && (ticket.axleOverloadKg ?? 0) > 0 && (
+                    <p className="text-sm text-amber-700 font-medium mt-0.5">
+                      Axle group overloaded by {formatWeight(ticket.axleOverloadKg ?? 0)}
+                      {(ticket.axleGroupsOverloadedCount ?? 0) > 1 &&
+                        ` (${ticket.axleGroupsOverloadedCount} groups)`}
+                      {ticket.overloadType === 'axle' && ', GVW within limit'}
                     </p>
                   )}
                 </div>
@@ -331,7 +346,8 @@ export default function TicketDetailSheet({
               {ticket.weighingAxles && ticket.weighingAxles.length > 0 && (
                 <SectionCard title="Axle Weights">
                   {ticket.weighingAxles.map((axle, idx) => {
-                    const overloaded = (axle.overloadKg ?? 0) > 0;
+                    // Per-axle excess inside group tolerance is not an offence: only flag when an axle group is over.
+                    const overloaded = flagAxles && (axle.overloadKg ?? 0) > 0;
                     return (
                       <DetailRow
                         key={idx}

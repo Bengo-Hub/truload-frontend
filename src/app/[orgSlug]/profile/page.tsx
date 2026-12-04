@@ -26,7 +26,8 @@ import {
 import { useUser } from '@/hooks/useAuth';
 import { changePassword } from '@/lib/auth/api';
 import { useAuthStore } from '@/stores/auth.store';
-import { AlertTriangle, Building, Calendar, CheckCircle2, KeyRound, Loader2, Mail, Phone, Shield, ShieldCheck, Smartphone, User } from 'lucide-react';
+import { AlertTriangle, Building, Calendar, CheckCircle2, KeyRound, Loader2, Mail, PenLine, Phone, Shield, ShieldCheck, Smartphone, User } from 'lucide-react';
+import { SavedSignatureField } from '@/components/shared/SavedSignatureField';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -465,6 +466,23 @@ export default function ProfilePage() {
                       Edit Profile
                     </Button>
                   )}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <PenLine className="h-5 w-5" />
+                  My signature
+                </CardTitle>
+                <CardDescription>
+                  Used to confirm out of court settlements. It is filled in for you next time.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="max-w-xl">
+                  <SavedSignatureField owner="me" mode="manage" label="Signature" />
                 </div>
               </CardContent>
             </Card>

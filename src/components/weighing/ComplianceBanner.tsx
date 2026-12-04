@@ -13,6 +13,8 @@ interface ComplianceBannerProps {
   diffExcess?: number;
   timeTaken?: string;
   reweighCount?: number;
+  /** True when an axle group is over its limit; a WARNING then reads "Axle Overload". */
+  axleOverload?: boolean;
   className?: string;
 }
 
@@ -37,6 +39,7 @@ export function ComplianceBanner({
   diffExcess = 0,
   timeTaken,
   reweighCount = 0,
+  axleOverload = false,
   className,
 }: ComplianceBannerProps) {
   const isPending = status === 'PENDING';
@@ -111,7 +114,7 @@ export function ComplianceBanner({
           : status === 'LEGAL'
             ? 'Legal'
             : status === 'WARNING'
-              ? 'Warning'
+              ? axleOverload ? 'Axle Overload (GVW within tolerance)' : 'Warning'
               : 'Overload'}
       </div>
     </div>

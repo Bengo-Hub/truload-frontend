@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SearchInput } from '@/components/weighing';
 import type { AxleConfiguration, Station } from '@/lib/api/weighing';
+import { OVERLOAD_TYPE_FILTER_OPTIONS } from '@/lib/api/dashboard';
 import { cn } from '@/lib/utils';
 import { Download, LayoutGrid, List, RefreshCcw, Rows3, Search, X } from 'lucide-react';
 
@@ -32,6 +33,9 @@ interface TicketsFilterBarProps {
   onStationFilterChange: (v: string) => void;
   axleTypeFilter: string;
   onAxleTypeFilterChange: (v: string) => void;
+  /** 'all' or an OverloadTypeFilter value. */
+  overloadTypeFilter?: string;
+  onOverloadTypeFilterChange?: (v: string) => void;
   searchReg: string;
   onSearchRegChange: (v: string) => void;
   searchTicketNo: string;
@@ -62,6 +66,7 @@ export default function TicketsFilterBar({
   stateFilter, onStateFilterChange,
   stationFilter, onStationFilterChange,
   axleTypeFilter, onAxleTypeFilterChange,
+  overloadTypeFilter, onOverloadTypeFilterChange,
   searchReg, onSearchRegChange,
   searchTicketNo, onSearchTicketNoChange,
   onSearch, onClear, onRefresh, onExport,
@@ -198,6 +203,22 @@ export default function TicketsFilterBar({
                 {axleConfigurations.map((ac) => (
                   <SelectItem key={ac.id} value={ac.axleCode}>
                     {ac.axleCode} - {ac.axleName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          {!isCommercial && onOverloadTypeFilterChange && (
+            <Select value={overloadTypeFilter ?? 'all'} onValueChange={onOverloadTypeFilterChange}>
+              <SelectTrigger className="w-[200px] h-9" aria-label="Overload type">
+                <SelectValue placeholder="Overload type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All overload types</SelectItem>
+                {OVERLOAD_TYPE_FILTER_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
                   </SelectItem>
                 ))}
               </SelectContent>

@@ -65,6 +65,7 @@ import {
 } from '@/lib/api/weighing';
 import { createYardEntry } from '@/lib/api/yard';
 import { calculateOverallStatus, validateRequiredFields } from '@/lib/weighing-utils';
+import { computePreviewCompliance } from '@/lib/weighing/previewCompliance';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { AxleGroupResult, ComplianceStatus, DeckWeight, WeighingStep } from '@/types/weighing';
 import { ChevronLeft, ChevronRight, Loader2, Scale } from 'lucide-react';
@@ -623,87 +624,33 @@ export default function MultideckWeighingPage() {
       });
     }
 
-    const groupMap = new Map<string, typeof weightReferences>();
+    // A deck weighs a whole axle group, so its weight is shared across that group's axles
+    // (the remainder goes to the last axle so the group total stays exact). The shared engine
+    // then applies the Act tolerances, operational allowance and server statuses.
+    const measuredByPosition = new Map<number, number>();
+    const refsByGroup = new Map<string, typeof weightReferences>();
     weightReferences.forEach((ref) => {
       const group = ref.axleGrouping || 'A';
-      if (!groupMap.has(group)) groupMap.set(group, []);
-      groupMap.get(group)!.push(ref);
+      refsByGroup.set(group, [...(refsByGroup.get(group) ?? []), ref]);
     });
-
-    const results: AxleGroupResult[] = [];
-    for (const groupLabel of Array.from(groupMap.keys()).sort()) {
-      const refs = groupMap.get(groupLabel)!;
-      const permissibleKg = refs.reduce((sum, r) => sum + r.axleLegalWeightKg, 0);
-      // Apply tolerance from DB settings
-      // Priority: framework-specific → standard law by axle type → 0% strict
-      const isSingleAxle = refs.length <= 1;
-      const axleTolerance =
-        toleranceSettings.find(
-          (t: any) =>
-            t.appliesTo === 'AXLE' &&
-            t.isActive &&
-            t.legalFramework !== 'BOTH' &&
-            t.legalFramework !== 'GLOBAL'
-        ) ||
-        toleranceSettings.find(
-          (t: any) => t.appliesTo === 'AXLE' && t.isActive && t.legalFramework === 'BOTH'
-        );
-      let toleranceKg = 0;
-      if (axleTolerance && (axleTolerance.toleranceKg ?? 0) > 0) {
-        toleranceKg = axleTolerance.toleranceKg ?? 0;
-      } else if (axleTolerance && axleTolerance.tolerancePercentage > 0) {
-        toleranceKg = Math.round((permissibleKg * axleTolerance.tolerancePercentage) / 100);
-      }
-      // If framework-specific returned 0, check standard law tolerance by axle type
-      if (toleranceKg === 0) {
-        const standardCode = isSingleAxle ? 'STANDARD_LAW_SINGLE' : 'STANDARD_LAW_GROUP';
-        const standardTolerance = toleranceSettings.find(
-          (t: any) => t.code === standardCode && t.isActive
-        );
-        if (standardTolerance) {
-          if ((standardTolerance.toleranceKg ?? 0) > 0) {
-            toleranceKg = standardTolerance.toleranceKg ?? 0;
-          } else if (standardTolerance.tolerancePercentage > 0) {
-            toleranceKg = Math.round((permissibleKg * standardTolerance.tolerancePercentage) / 100);
-          }
-        }
-      }
-      const effectiveLimitKg = permissibleKg + toleranceKg;
-      const measuredKg = isCaptured ? deckWeightMap.get(groupLabel) || 0 : 0;
-
-      results.push({
-        groupLabel,
-        axleType:
-          refs.length === 1
-            ? groupLabel === 'A'
-              ? 'Steering'
-              : 'Single'
-            : refs.length === 2
-              ? 'Tandem'
-              : 'Tridem',
-        axleCount: refs.length,
-        permissibleKg,
-        toleranceKg,
-        effectiveLimitKg,
-        measuredKg,
-        overloadKg: Math.max(0, measuredKg - effectiveLimitKg),
-        pavementDamageFactor: 0,
-        operationalToleranceKg,
-        status:
-          measuredKg > effectiveLimitKg
-            ? 'OVERLOAD'
-            : measuredKg > permissibleKg
-              ? 'WARNING'
-              : 'LEGAL',
-        axles: refs.map((r) => ({
-          axleNumber: r.axlePosition,
-          measuredKg: Math.round(measuredKg / refs.length),
-          permissibleKg: r.axleLegalWeightKg,
-        })),
-      });
-    }
-    return results;
-  }, [weightReferences, deckWeights, isCaptured, toleranceSettings, operationalToleranceKg]);
+    refsByGroup.forEach((refs, group) => {
+      const total = isCaptured ? deckWeightMap.get(group) || 0 : 0;
+      const sorted = [...refs].sort((a, b) => a.axlePosition - b.axlePosition);
+      const share = Math.floor(total / sorted.length);
+      sorted.forEach((r, i) =>
+        measuredByPosition.set(r.axlePosition, i === sorted.length - 1 ? total - share * (sorted.length - 1) : share)
+      );
+    });
+    return computePreviewCompliance({
+      references: weightReferences,
+      measuredByPosition,
+      gvwPermissibleKg:
+        axleConfigurations.find((c) => c.axleCode === selectedConfig)?.gvwPermissibleKg ?? 0,
+      gvwConfigToleranceKg: axleConfigurations.find((c) => c.axleCode === selectedConfig)?.toleranceKg ?? null,
+      legalFramework: effectiveLegalFramework,
+      toleranceSettings,
+    }).groupResults;
+  }, [weightReferences, deckWeights, isCaptured, toleranceSettings, operationalToleranceKg, axleConfigurations, selectedConfig, effectiveLegalFramework]);
 
   // When backend returns group results (after weight submission), use those as
   // authoritative source with correct DB-driven tolerance per legal framework.
@@ -737,30 +684,19 @@ export default function MultideckWeighingPage() {
     56000;
   const gvwMeasured = complianceResult?.gvwMeasuredKg || (isCaptured ? totalGVW : 0);
 
-  // Compute GVW tolerance from DB settings (local fallback before backend submission)
+  // GVW tolerance before Take Weight: the shared engine resolves it exactly as the server does
+  // (per-configuration override of 1000 kg or more, else the Act's GVW tolerance).
   const localGvwTolerance = useMemo(() => {
-    // Prefer framework-specific GVW tolerance over BOTH/GLOBAL wildcard
-    const gvwTolerance =
-      toleranceSettings.find(
-        (t: any) =>
-          t.appliesTo === 'GVW' &&
-          t.isActive &&
-          t.legalFramework !== 'BOTH' &&
-          t.legalFramework !== 'GLOBAL'
-      ) || toleranceSettings.find((t: any) => t.appliesTo === 'GVW' && t.isActive);
-    if (!gvwTolerance) return { kg: 0, display: '0% (strict)' };
-    if (gvwTolerance.toleranceKg && gvwTolerance.toleranceKg > 0) {
-      return {
-        kg: gvwTolerance.toleranceKg,
-        display: `${gvwTolerance.toleranceKg.toLocaleString()} kg`,
-      };
-    }
-    if (gvwTolerance.tolerancePercentage > 0) {
-      const kg = Math.round((gvwPermissible * gvwTolerance.tolerancePercentage) / 100);
-      return { kg, display: `${gvwTolerance.tolerancePercentage}%` };
-    }
-    return { kg: 0, display: '0% (strict)' };
-  }, [toleranceSettings, gvwPermissible]);
+    const preview = computePreviewCompliance({
+      references: [],
+      measuredByPosition: new Map(),
+      gvwPermissibleKg: gvwPermissible,
+      gvwConfigToleranceKg: axleConfigurations.find((c) => c.axleCode === selectedConfig)?.toleranceKg ?? null,
+      legalFramework: effectiveLegalFramework,
+      toleranceSettings,
+    });
+    return { kg: preview.gvwToleranceKg, display: preview.gvwToleranceDisplay };
+  }, [toleranceSettings, gvwPermissible, axleConfigurations, selectedConfig, effectiveLegalFramework]);
 
   // Use backend tolerance if available, otherwise local DB-based tolerance
   const gvwToleranceKg = complianceResult?.gvwToleranceKg ?? localGvwTolerance.kg;
@@ -1305,6 +1241,7 @@ export default function MultideckWeighingPage() {
                       <div className="space-y-3">
                         <ComplianceBanner
                           status={overallStatus}
+                          axleOverload={effectiveGroupResults.some((g) => g.status === 'OVERLOAD')}
                           gvwMeasured={gvwMeasured}
                           gvwOverload={gvwOverload}
                         />
@@ -1449,6 +1386,7 @@ export default function MultideckWeighingPage() {
                 isSentToYard={complianceResult?.isSentToYard ?? false}
                 onBack={handlePrevStep}
                 operationalToleranceKg={operationalToleranceKg}
+                axleOverload={effectiveGroupResults.some((g) => g.status === 'OVERLOAD')}
               />
             )}
           </div>

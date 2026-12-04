@@ -150,6 +150,7 @@ export function WeighingVehicleStep({
           </div>
           <ComplianceBanner
             status={allAxlesCaptured ? overallStatus : 'PENDING'}
+            axleOverload={groupResults.some((g) => g.status === 'OVERLOAD')}
             gvwMeasured={gvwMeasured}
             gvwOverload={gvwOverload}
             reweighCount={reweighCycleNo}

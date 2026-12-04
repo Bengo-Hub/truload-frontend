@@ -139,7 +139,24 @@ export function ComplianceTable({
 
   // Calculate GVW PDF
   const gvwPdf = calculatePDF(gvwMeasured, gvwPermissible);
-  const gvwStatusConfig = getStatusConfig(overallStatus);
+  // The GVW row shows the gross result only: over its effective limit is Overload, over the
+  // permissible weight but inside tolerance is Tolerance Applied. It no longer copies the
+  // overall status, which made a gross weight inside tolerance read "Overload" whenever an
+  // axle group was over.
+  const gvwRowStatus: ComplianceStatus | 'PENDING' =
+    gvwMeasured <= 0 ? 'PENDING'
+      : gvwOverload > 0 ? 'OVERLOAD'
+      : gvwMeasured > gvwPermissible ? 'WARNING'
+      : 'LEGAL';
+  const gvwStatusConfig = getStatusConfig(gvwRowStatus);
+
+  // Header badge: same decision as the server. An axle group over its limit while the gross
+  // weight is inside tolerance is an axle overload warning, not a gross overload.
+  const axleGroupOverloaded = groupResults.some((g) => g.status === 'OVERLOAD');
+  const headerStatusConfig =
+    overallStatus === 'WARNING' && axleGroupOverloaded && gvwOverload <= 0
+      ? { ...getStatusConfig('WARNING'), label: 'Axle Overload' }
+      : getStatusConfig(overallStatus);
 
   // Commercial mode: simplified GVW summary — no per-axle compliance, no PDF, no enforcement labels
   if (isCommercial) {
@@ -191,11 +208,11 @@ export function ComplianceTable({
             className={cn(
               'flex items-center gap-1.5 px-3 py-1 rounded-full border font-semibold',
               compact ? 'text-xs' : 'text-sm',
-              gvwStatusConfig.badge
+              headerStatusConfig.badge
             )}
           >
-            <gvwStatusConfig.icon className="h-3.5 w-3.5" />
-            {gvwStatusConfig.label}
+            <headerStatusConfig.icon className="h-3.5 w-3.5" />
+            {headerStatusConfig.label}
           </div>
         </CardTitle>
       </CardHeader>

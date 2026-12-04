@@ -17,8 +17,12 @@ import type { CaseDocumentDto } from '@/lib/api/caseDocuments';
 import { apiClient } from '@/lib/api/client';
 import { PdfPreviewDialog } from '@/components/shared/PdfPreviewDialog';
 import { useDocumentPreview } from '@/hooks/useDocumentPreview';
+import { useCaseSettlements, useDownloadScannedSettlement } from '@/hooks/queries/useSettlementQueries';
+import { downloadSettlementPdf } from '@/lib/api/settlements';
+import { SettlementStatusBadge } from '@/components/case/SettlementStatusBadge';
 import {
   Download,
+  FileSignature,
   FileCheck,
   FileText,
   FileWarning,
@@ -57,6 +61,8 @@ export function DocumentsTab({ caseId }: DocumentsTabProps) {
   const { data: documents, isLoading } = useCaseDocuments(caseId);
   const { data: summary } = useCaseDocumentSummary(caseId);
   const { openPreview, previewProps } = useDocumentPreview();
+  const { data: settlements = [] } = useCaseSettlements(caseId);
+  const downloadScanned = useDownloadScannedSettlement();
 
   const handleDownload = (doc: CaseDocumentDto) => {
     // For subfiles with external (non-API) URLs, open in a new tab — these are
@@ -177,6 +183,79 @@ export function DocumentsTab({ caseId }: DocumentsTabProps) {
           )}
         </CardContent>
       </Card>
+
+      {/* Out of court settlements */}
+      {settlements.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <FileSignature className="h-5 w-5" />
+              Out of court settlements ({settlements.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Party</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Reference</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead className="text-right">Files</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {settlements.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell className="text-xs font-medium capitalize">{s.partyRole}</TableCell>
+                      <TableCell className="text-sm">{s.partyName}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{s.documentNumber ?? '-'}</TableCell>
+                      <TableCell>
+                        <SettlementStatusBadge status={s.status} method={s.method} />
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {new Date(s.confirmedAt ?? s.createdAt).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-1">
+                          {s.method === 'digital' && (s.status === 'confirmed' || s.status === 'void') && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                openPreview(() => downloadSettlementPdf(s.id), {
+                                  fileName: `Settlement_${s.documentNumber ?? s.id}.pdf`,
+                                  title: 'Out of court settlement',
+                                })
+                              }
+                            >
+                              <Download className="mr-1 h-4 w-4" />
+                              PDF
+                            </Button>
+                          )}
+                          {s.hasScannedCopy && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => downloadScanned.mutate(s)}
+                              disabled={downloadScanned.isPending}
+                            >
+                              <Download className="mr-1 h-4 w-4" />
+                              Scanned copy
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <PdfPreviewDialog {...previewProps} />
     </div>

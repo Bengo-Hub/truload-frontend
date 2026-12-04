@@ -283,6 +283,12 @@ export interface ProsecutionDefaults {
   defaultCountyId?: string;
   defaultSubcountyId?: string;
   defaultRoadId?: string;
+  /** When true, every defendant needs a confirmed out of court settlement before the station invoice. */
+  settlementRequiredBeforeInvoice?: boolean;
+  /** Which record counts towards a repeat offence: the vehicle only, or the vehicle or the party. */
+  repeatOffenderBasis?: 'vehicle' | 'vehicle_or_party';
+  settlementOffenceTextDriver?: string;
+  settlementOffenceTextOwner?: string;
 }
 
 /**

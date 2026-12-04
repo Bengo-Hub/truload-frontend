@@ -63,6 +63,8 @@ interface DecisionPanelProps {
 
   /** Operational tolerance (kg) to display in warning message */
   operationalToleranceKg?: number;
+  /** True when an axle group is over its limit while the gross weight is inside tolerance. */
+  axleOverload?: boolean;
 
   className?: string;
 }
@@ -104,6 +106,7 @@ export function DecisionPanel({
   isCommercial = false,
   commercialWeighingFeeKes = 500,
   operationalToleranceKg = 200,
+  axleOverload = false,
   className,
 }: DecisionPanelProps) {
   const statusMessage = getDecisionMessage(overallStatus);
@@ -162,7 +165,11 @@ export function DecisionPanel({
                 {overallStatus === 'WARNING' && (
                   <div className="flex items-center gap-2 text-sm text-yellow-700">
                     <AlertTriangle className="h-4 w-4" />
-                    <span>Within operational tolerance (≤{operationalToleranceKg}kg)</span>
+                    <span>
+                      {axleOverload
+                        ? 'Axle group over its limit; gross weight within tolerance'
+                        : `Within operational tolerance (≤${operationalToleranceKg}kg)`}
+                    </span>
                   </div>
                 )}
               </>

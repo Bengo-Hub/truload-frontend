@@ -1,6 +1,26 @@
 import { apiClient } from '@/lib/api/client';
 
 // ============================================================================
+// Overload reporting mode (tenant setting)
+// ============================================================================
+
+export interface OverloadReportingSettingDto {
+  /** gross: GVW overloads are the headline (Traffic Act, KURA). split: gross, axle only and both apart (KeNHA). */
+  mode: 'gross' | 'split';
+  isDefault: boolean;
+}
+
+export async function getOverloadReportingSetting() {
+  const response = await apiClient.get<OverloadReportingSettingDto>('/settings/overload-reporting');
+  return response.data;
+}
+
+export async function updateOverloadReportingSetting(mode: 'gross' | 'split') {
+  const response = await apiClient.put<OverloadReportingSettingDto>('/settings/overload-reporting', { mode });
+  return response.data;
+}
+
+// ============================================================================
 // Types
 // ============================================================================
 

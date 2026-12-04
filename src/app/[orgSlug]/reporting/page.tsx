@@ -12,6 +12,7 @@ import { NaturalLanguageQuery } from '@/components/reporting/NaturalLanguageQuer
 import { DateRangePicker } from '@/components/shared/DateRangePicker';
 import {
   useComplianceTrend,
+  useDashboardWeighingStats,
   useRevenueByStation,
   useMonthlyRevenueData,
   useCaseTrend,
@@ -24,6 +25,7 @@ import {
 } from '@/hooks/queries';
 import { getIsHqUser, getStationId } from '@/lib/auth/token';
 import { getEatQuickRange } from '@/lib/utils/dateRange';
+import { buildOverloadTrend } from '@/lib/weighing/overloadTrend';
 import {
   AlertTriangle,
   ArrowRight,
@@ -84,6 +86,13 @@ function ReportingContent() {
   // Chart data for analytics charts — enforcement-only queries are skipped (passed undefined) for
   // commercial tenants rather than fetched and then hidden, matching the Dashboard page's pattern.
   const { data: complianceTrend, isLoading: loadingCompliance } = useComplianceTrend(isEnforcement ? filters : undefined);
+  // The weighing statistics carry the tenant's overload reporting mode (gross or split).
+  const { data: weighingStats } = useDashboardWeighingStats(isEnforcement ? filters : undefined);
+  const overloadMode = weighingStats?.overloadReportingMode ?? 'gross';
+  const complianceTrendSplit = useMemo(
+    () => buildOverloadTrend(complianceTrend, overloadMode, { legalLabel: 'Compliant' }),
+    [complianceTrend, overloadMode]
+  );
   const { data: revenueByStation, isLoading: loadingRevenue } = useRevenueByStation(filters);
   const { data: monthlyRevenue, isLoading: loadingMonthly } = useMonthlyRevenueData(isEnforcement ? filters : undefined);
   const { data: caseTrend, isLoading: loadingCaseTrend } = useCaseTrend(isEnforcement ? filters : undefined);
@@ -191,12 +200,13 @@ function ReportingContent() {
                 {isEnforcement && (
                   <ChartWrapper
                     title="Compliance Trend"
-                    subtitle="Legal vs overloaded vehicles over time"
-                    data={complianceTrend ?? []}
-                    series={[
-                      { dataKey: 'compliant', name: 'Compliant', color: '#10b981' },
-                      { dataKey: 'overloaded', name: 'Overloaded', color: '#ef4444' },
-                    ]}
+                    subtitle={
+                      overloadMode === 'split'
+                        ? 'Legal, gross only, axle only and both over time'
+                        : 'Legal vs gross and axle overloads over time'
+                    }
+                    data={complianceTrendSplit.data}
+                    series={complianceTrendSplit.series}
                     defaultChartType="line"
                     allowedChartTypes={['line', 'bar']}
                     isLoading={loadingCompliance}

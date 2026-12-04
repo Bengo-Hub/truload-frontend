@@ -15,7 +15,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DashboardFilterProvider, useDashboardFilters } from '@/contexts/DashboardFilterContext';
-import { STATUS_COLORS } from '@/lib/constants/statusColors';
 import {
   DASHBOARD_QUERY_KEYS,
   useAxleViolations,
@@ -55,6 +54,7 @@ import { useHasPermission, useUser } from '@/hooks/useAuth';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { useCurrency } from '@/hooks/useCurrency';
 import type { DashboardFilterParams } from '@/lib/api/dashboard';
+import { buildOverloadTrend } from '@/lib/weighing/overloadTrend';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -74,6 +74,7 @@ import {
   TrendingUp,
   Truck,
   Users,
+  Weight,
 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
@@ -178,6 +179,11 @@ function OverviewTab({ filters, isCommercial }: TabProps) {
   const { data: toleranceTrend, isLoading: loadingToleranceTrend } = useToleranceTrend(isCommercial ? filters : undefined);
 
   const isLoading = loadingWeighing;
+
+  const overviewTrend = useMemo(
+    () => buildOverloadTrend(complianceTrend, weighingStats?.overloadReportingMode ?? 'gross', { legalLabel: 'Compliant' }),
+    [complianceTrend, weighingStats?.overloadReportingMode]
+  );
 
   const tariffRevenueKes = getStatValue(weighingStats, 'tariffRevenueKes');
   const toleranceExceededCount = getStatValue(weighingStats, 'toleranceExceededCount');
@@ -296,7 +302,7 @@ function OverviewTab({ filters, isCommercial }: TabProps) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {isEnforcement && (
           <PermissionGate permissions="weighing.read">
-            <ChartWrapper title="Compliance Trend" subtitle="Daily compliance vs overload distribution" data={complianceTrend ?? []} series={[{ dataKey: 'compliant', name: 'Compliant', color: STATUS_COLORS.compliant }, { dataKey: 'overloaded', name: 'Overloaded', color: STATUS_COLORS.overloaded }]} defaultChartType="line" allowedChartTypes={['line', 'bar']} isLoading={loadingCompliance} />
+            <ChartWrapper title="Compliance Trend" subtitle="Daily compliance vs gross and axle overloads" data={overviewTrend.data} series={overviewTrend.series} defaultChartType="line" allowedChartTypes={['line', 'bar']} isLoading={loadingCompliance} />
           </PermissionGate>
         )}
         {isCommercial && (
@@ -362,6 +368,16 @@ function WeighingTab({ filters, isCommercial }: TabProps) {
   const { data: vehicleDist, isLoading: loadingVehicles } = useVehicleDistributionData(filters); // relevant to both
   const { data: topOffenders, isLoading: loadingOffenders } = useTopOffenders(isEnforcement ? filters : undefined);
 
+  // gross (KURA, Traffic Act): GVW overloads are the headline. split (KeNHA): gross, axle only and both apart.
+  const overloadMode = weighingStats?.overloadReportingMode ?? 'gross';
+  const grossCount = getStatValue(weighingStats, 'grossOverloadCount', getStatValue(weighingStats, 'overloadedCount'));
+  const bothCount = getStatValue(weighingStats, 'bothOverloadCount');
+  const axleOnlyCount = getStatValue(weighingStats, 'axleOnlyOverloadCount');
+  const trend = useMemo(
+    () => buildOverloadTrend(complianceTrend, overloadMode, { includeWarning: overloadMode === 'gross' }),
+    [complianceTrend, overloadMode]
+  );
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -373,7 +389,11 @@ function WeighingTab({ filters, isCommercial }: TabProps) {
             {isEnforcement && (
               <>
                 <StatCard title="Compliance Rate" value={`${getStatValue(weighingStats, 'complianceRate')}%`} icon={CheckCircle} color="bg-green-500" />
-                <StatCard title="Overloaded Vehicles" value={formatNumber(getStatValue(weighingStats, 'overloadedCount'))} icon={AlertTriangle} color="bg-red-500" />
+                {overloadMode === 'split' ? (
+                  <StatCard title="Gross Overloads" value={formatNumber(grossCount)} icon={AlertTriangle} color="bg-red-500" />
+                ) : (
+                  <StatCard title="Overloaded Vehicles (GVW)" value={formatNumber(grossCount)} icon={AlertTriangle} color="bg-red-500" />
+                )}
                 <StatCard title="Avg. Overload (kg)" value={formatNumber(getStatValue(weighingStats, 'avgOverloadKg'))} icon={TrendingUp} color="bg-amber-500" />
               </>
             )}
@@ -384,10 +404,26 @@ function WeighingTab({ filters, isCommercial }: TabProps) {
         )}
       </div>
 
+      {/* Axle overloads kept apart from gross (GVW) overloads */}
+      {isEnforcement && !isLoading && (
+        overloadMode === 'split' ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard title="Gross Only" value={formatNumber(Math.max(0, grossCount - bothCount))} icon={AlertTriangle} color="bg-red-500" />
+            <StatCard title="Axle Only" value={formatNumber(axleOnlyCount)} icon={Weight} color="bg-orange-500" />
+            <StatCard title="Gross + Axle" value={formatNumber(bothCount)} icon={ShieldAlert} color="bg-rose-800" />
+            <StatCard title="Avg. Axle Overload (kg)" value={formatNumber(getStatValue(weighingStats, 'avgAxleOverloadKg'))} icon={TrendingUp} color="bg-amber-600" />
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard title="Axle Overloads (GVW within limit)" value={formatNumber(axleOnlyCount)} icon={Weight} color="bg-orange-500" />
+          </div>
+        )
+      )}
+
       {/* Enforcement-only charts */}
       {isEnforcement && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <ChartWrapper title="Compliance Trend" subtitle="Legal vs overloaded vehicles over time" data={complianceTrend ?? []} series={[{ dataKey: 'compliant', name: 'Legal', color: STATUS_COLORS.compliant }, { dataKey: 'overloaded', name: 'Overloaded', color: STATUS_COLORS.overloaded }, { dataKey: 'warning', name: 'Warning', color: STATUS_COLORS.warning }]} defaultChartType="line" allowedChartTypes={['line', 'bar']} isLoading={loadingCompliance} />
+          <ChartWrapper title="Compliance Trend" subtitle={overloadMode === 'split' ? 'Legal, gross only, axle only and both over time' : 'Legal vs gross and axle overloads over time'} data={trend.data} series={trend.series} defaultChartType="line" allowedChartTypes={['line', 'bar']} isLoading={loadingCompliance} />
           <ChartWrapper title="Overload Distribution" subtitle="Violations by overload severity band" data={overloadDist ?? []} series={[{ dataKey: 'count', name: 'Vehicles', color: '#ef4444' }]} defaultChartType="bar" allowedChartTypes={['bar', 'pie', 'donut']} isLoading={loadingOverload} />
         </div>
       )}

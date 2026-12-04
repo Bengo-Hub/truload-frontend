@@ -16,6 +16,7 @@ export const SETTINGS_QUERY_KEYS = {
   SHIFT_SETTINGS: ['settings', 'shifts'] as const,
   BACKUP_SETTINGS: ['settings', 'backup'] as const,
   SECURITY_OVERVIEW: ['settings', 'security'] as const,
+  OVERLOAD_REPORTING: ['settings', 'overload-reporting'] as const,
 };
 
 // ============================================================================
@@ -159,5 +160,31 @@ export function useRestoreCategoryDefaults() {
 export function useReloadRateLimits() {
   return useMutation({
     mutationFn: settingsApi.reloadRateLimits,
+  });
+}
+
+/**
+ * Tenant overload reporting mode (gross or split). Drives dashboard and ticket overload figures.
+ */
+export function useOverloadReportingSetting(enabled: boolean = true) {
+  return useQuery({
+    queryKey: SETTINGS_QUERY_KEYS.OVERLOAD_REPORTING,
+    queryFn: settingsApi.getOverloadReportingSetting,
+    ...QUERY_OPTIONS.semiStatic,
+    enabled,
+    retry: false,
+  });
+}
+
+export function useUpdateOverloadReportingSetting() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: settingsApi.updateOverloadReportingSetting,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: SETTINGS_QUERY_KEYS.OVERLOAD_REPORTING });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['weighing-transactions'] });
+    },
   });
 }

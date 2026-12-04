@@ -69,6 +69,60 @@ describe('offline compliance engine — parity with backend', () => {
     expect(r.gvwOverloadKg).toBe(1000); // 30000 - 29000
   });
 
+  // KDK 172S, 25 Nov 2026: the weighing screen showed Overload but the ticket did not.
+  // Tandem group B is over (21,000 vs 18,000 + 5% = 18,900) while GVW 26,300 is inside 29,000.
+  it('axle group over with GVW inside tolerance is an axle overload WARNING, not OVERLOAD', () => {
+    const r = computeProvisionalCompliance({
+      legalFramework: 'TRAFFIC_ACT',
+      gvwPermissibleKg: 26000,
+      gvwConfigToleranceKg: 3000,
+      toleranceSettings: SETTINGS,
+      axles: [
+        { axleNumber: 1, measuredWeightKg: 5300, permissibleWeightKg: 8000, axleGrouping: 'A' },
+        { axleNumber: 2, measuredWeightKg: 11800, permissibleWeightKg: 9000, axleGrouping: 'B' },
+        { axleNumber: 3, measuredWeightKg: 9200, permissibleWeightKg: 9000, axleGrouping: 'B' },
+      ],
+    });
+    expect(r.gvwMeasuredKg).toBe(26300);
+    expect(r.gvwOverloadKg).toBe(0);
+    expect(r.groupResults.find((g) => g.groupLabel === 'B')!.overloadKg).toBe(2100);
+    expect(r.overallStatus).toBe('WARNING');
+    expect(r.isCompliant).toBe(false);
+    expect(r.overloadType).toBe('axle');
+    expect(r.axleOverloadKg).toBe(2100);
+    expect(r.gvwToleranceDisplay).toBe('3,000 kg (config)');
+  });
+
+  it('gross and axle both over classify as both', () => {
+    const r = computeProvisionalCompliance({
+      legalFramework: 'TRAFFIC_ACT',
+      gvwPermissibleKg: 18000,
+      gvwConfigToleranceKg: 1500,
+      toleranceSettings: SETTINGS,
+      axles: [
+        { axleNumber: 1, measuredWeightKg: 6500, permissibleWeightKg: 8000, axleGrouping: 'A' },
+        { axleNumber: 2, measuredWeightKg: 13200, permissibleWeightKg: 10000, axleGrouping: 'B' },
+      ],
+    });
+    expect(r.overloadType).toBe('both');
+    expect(r.overallStatus).toBe('OVERLOAD');
+  });
+
+  it('axle group over only within the operational allowance stays type none', () => {
+    const r = computeProvisionalCompliance({
+      legalFramework: 'TRAFFIC_ACT',
+      gvwPermissibleKg: 18000,
+      gvwConfigToleranceKg: 1500,
+      toleranceSettings: SETTINGS,
+      axles: [
+        { axleNumber: 1, measuredWeightKg: 6000, permissibleWeightKg: 8000, axleGrouping: 'A' },
+        { axleNumber: 2, measuredWeightKg: 10600, permissibleWeightKg: 10000, axleGrouping: 'B' }, // 100 kg over 10,500
+      ],
+    });
+    expect(r.overloadType).toBe('none');
+    expect(r.overallStatus).toBe('WARNING');
+  });
+
   it('config override below 1000kg is ignored in favour of regulatory tolerance', () => {
     const r = computeProvisionalCompliance({
       legalFramework: 'TRAFFIC_ACT',

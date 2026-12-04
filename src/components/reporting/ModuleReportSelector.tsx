@@ -28,6 +28,7 @@ import type { LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { useReportCatalog, useDownloadReport } from '@/hooks/queries/useReportQueries';
 import { triggerBlobDownload, type ReportDefinition } from '@/lib/api/reports';
+import { OVERLOAD_TYPE_FILTER_OPTIONS } from '@/lib/api/dashboard';
 import { StationSelectFilter } from '@/components/filters/StationSelectFilter';
 import { ReportPreviewDialog } from './ReportPreviewDialog';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
@@ -75,6 +76,7 @@ export function ModuleReportSelector() {
   const [status, setStatus] = useState('all');
   const [weighingType, setWeighingType] = useState('all');
   const [controlStatus, setControlStatus] = useState('all');
+  const [overloadType, setOverloadType] = useState('all');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
   const [previewFileName, setPreviewFileName] = useState('');
@@ -158,6 +160,7 @@ export function ModuleReportSelector() {
           status: status && status !== 'all' ? status : undefined,
           weighingType: module === 'weighing' && weighingType && weighingType !== 'all' ? weighingType : undefined,
           controlStatus: module === 'weighing' && controlStatus && controlStatus !== 'all' ? controlStatus : undefined,
+          overloadType: module === 'weighing' && overloadType !== 'all' ? overloadType : undefined,
         },
       });
 
@@ -257,6 +260,22 @@ export function ModuleReportSelector() {
                     </SelectTrigger>
                     <SelectContent>
                       {STATUS_OPTIONS_WEIGHING.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Overload Type</Label>
+                  <Select value={overloadType} onValueChange={setOverloadType}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="All overload types" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All overload types</SelectItem>
+                      {OVERLOAD_TYPE_FILTER_OPTIONS.map((opt) => (
                         <SelectItem key={opt.value} value={opt.value}>
                           {opt.label}
                         </SelectItem>

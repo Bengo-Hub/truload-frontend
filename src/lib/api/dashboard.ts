@@ -112,7 +112,35 @@ export interface WeighingStatistics {
   tariffRevenueKes: number;
   /** Count of weighings whose ControlStatus is "ToleranceExceeded" in the selected range. */
   toleranceExceededCount: number;
+  /** Weighings over the GVW limit (same as overloadedCount). */
+  grossOverloadCount?: number;
+  /** Weighings with any axle group over its limit, whatever the GVW. */
+  axleOverloadCount?: number;
+  /** Axle group over while the GVW stays within tolerance. */
+  axleOnlyOverloadCount?: number;
+  /** Both GVW and at least one axle group over. */
+  bothOverloadCount?: number;
+  avgAxleOverloadKg?: number;
+  /** gross: Traffic Act style (KURA), axle overloads shown as a side figure. split: gross, axle only and both shown apart (KeNHA). */
+  overloadReportingMode?: OverloadReportingMode;
 }
+
+export type OverloadReportingMode = 'gross' | 'split';
+
+/** Overload kind of one weighing. */
+export type OverloadType = 'none' | 'gross' | 'axle' | 'both';
+
+/** Overload filter accepted by ticket search and reports. */
+export type OverloadTypeFilter = 'any' | 'gross' | 'gross_only' | 'axle' | 'axle_only' | 'both';
+
+export const OVERLOAD_TYPE_FILTER_OPTIONS: { value: OverloadTypeFilter; label: string }[] = [
+  { value: 'any', label: 'Any overload' },
+  { value: 'gross', label: 'Gross (GVW) overload' },
+  { value: 'gross_only', label: 'Gross only' },
+  { value: 'axle', label: 'Axle overload' },
+  { value: 'axle_only', label: 'Axle only (GVW within limit)' },
+  { value: 'both', label: 'Gross and axle' },
+];
 
 // Chart Data Types
 export interface TimeSeriesDataPoint {
@@ -125,6 +153,12 @@ export interface ComplianceTrendData {
   compliant: number;
   overloaded: number;
   warning: number;
+  /** GVW over the limit (with or without an axle overload). */
+  grossOverload?: number;
+  /** An axle group over while the GVW is within tolerance. */
+  axleOnly?: number;
+  /** GVW and an axle group both over. */
+  both?: number;
 }
 
 export interface RevenueByStationData {

@@ -7,6 +7,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { WeighingTransaction } from '@/lib/api/weighing';
 import { hardDeleteWeighingTransaction } from '@/lib/api/weighing';
 import { cn } from '@/lib/utils';
+import {
+  mayFlagAxles,
+  overloadTypeBadgeClass,
+  overloadTypeLabel,
+  ticketComplianceCode,
+} from '@/lib/weighing/overloadType';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/hooks/useAuth';
 import { Camera, Eye, Loader2, MapPin, Printer, RotateCcw, Trash2 } from 'lucide-react';
@@ -25,11 +31,8 @@ interface TicketsListViewProps {
   onPrint?: (ticket: WeighingTransaction) => void;
 }
 
-function getComplianceStatus(ticket: WeighingTransaction): 'LEGAL' | 'WARNING' | 'OVERLOAD' {
-  if (ticket.isCompliant) return 'LEGAL';
-  if (ticket.overloadKg > 2000) return 'OVERLOAD';
-  return 'WARNING';
-}
+/** Status comes from the server's controlStatus and overloadType, never from a kg threshold. */
+const getComplianceStatus = ticketComplianceCode;
 
 function formatDateTime(dateStr: string) {
   return new Date(dateStr).toLocaleString('en-KE', {
@@ -65,14 +68,21 @@ function DeckWeightCell({ measured, permissible }: { measured?: number; permissi
   );
 }
 
-function AxleWeightsCell({ axles }: { axles?: WeighingTransaction['weighingAxles'] }) {
+function AxleWeightsCell({
+  axles,
+  flagAxles,
+}: {
+  axles?: WeighingTransaction['weighingAxles'];
+  /** Only paint axles red when the server reports an axle group overload. */
+  flagAxles: boolean;
+}) {
   if (!axles || axles.length === 0) return <TableCell className="text-xs text-center py-2 px-1">—</TableCell>;
 
   return (
     <TableCell className="text-xs py-2 px-1 font-mono">
       <div className="space-y-0.5">
         {axles.map((axle) => {
-          const overloaded = (axle.overloadKg ?? 0) > 0;
+          const overloaded = flagAxles && (axle.overloadKg ?? 0) > 0;
           return (
             <div key={axle.axleNumber} className="flex items-center gap-1">
               <span className="text-[10px] text-gray-400 w-5">A{axle.axleNumber}</span>
@@ -406,7 +416,7 @@ export default function TicketsListView({
                     {/* Axle Weights (only for mobile) */}
                     {showAxleDetails && (
                       isMobile ? (
-                        <AxleWeightsCell axles={ticket.weighingAxles} />
+                        <AxleWeightsCell axles={ticket.weighingAxles} flagAxles={mayFlagAxles(ticket.overloadType)} />
                       ) : (
                         <TableCell className="text-xs text-center py-2 px-1">—</TableCell>
                       )
@@ -428,16 +438,23 @@ export default function TicketsListView({
                     {/* Excess */}
                     <TableCell className="text-xs text-center py-2 px-1 font-mono">
                       {excessKg > 0 ? (
-                        <>
-                          <div className="text-red-600 font-bold">{excessKg.toLocaleString()}</div>
-                          {compliance === 'OVERLOAD' && (
-                            <div className="text-[10px] bg-yellow-100 text-yellow-800 rounded px-1 font-semibold mt-0.5">
-                              AXLE
-                            </div>
-                          )}
-                        </>
+                        <div className="text-red-600 font-bold">{excessKg.toLocaleString()}</div>
+                      ) : ticket.overloadType === 'axle' && (ticket.axleOverloadKg ?? 0) > 0 ? (
+                        <div className="text-amber-700 font-bold" title="Axle group overload">
+                          {(ticket.axleOverloadKg ?? 0).toLocaleString()}
+                        </div>
                       ) : (
                         <span className="text-green-600">0</span>
+                      )}
+                      {overloadTypeLabel(ticket.overloadType) && (
+                        <span
+                          className={cn(
+                            'mt-0.5 inline-block rounded border px-1 text-[10px] font-semibold',
+                            overloadTypeBadgeClass(ticket.overloadType)
+                          )}
+                        >
+                          {overloadTypeLabel(ticket.overloadType)}
+                        </span>
                       )}
                     </TableCell>
 

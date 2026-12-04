@@ -59,6 +59,7 @@
     "side-channel-list": "^1.0.0",
     "side-channel-map": "^1.0.1",
     "side-channel-weakmap": "^1.0.2",
+    "signature_pad": "^5",
     "sonner": "^1.7.4",
     "tailwind-merge": "^2.6.1",
     "zod": "^3.25.76",

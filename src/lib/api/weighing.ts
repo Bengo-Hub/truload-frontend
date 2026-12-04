@@ -1,6 +1,7 @@
 import { apiClient } from '@/lib/api/client';
 import { AxleWeightReferenceDto } from '@/types/weighing';
 import type { PortalStatement } from '@/types/portal';
+import type { OverloadType, OverloadTypeFilter } from '@/lib/api/dashboard';
 
 // ============================================================================
 // Types
@@ -91,6 +92,11 @@ export interface WeighingTransaction {
   overloadKg: number;
   excessKg?: number;
   controlStatus: string;
+  /** Which limit was broken: GVW (gross), an axle group (axle), both, or none. Null on older tickets. */
+  overloadType?: OverloadType | null;
+  /** Largest axle group overload beyond tolerance, in kg. */
+  axleOverloadKg?: number;
+  axleGroupsOverloadedCount?: number;
   totalFeeUsd: number;
   totalFeeKes?: number;
   chargingCurrency?: string;
@@ -233,6 +239,9 @@ export interface WeighingResult {
   gvwToleranceDisplay?: string;
   isCompliant: boolean;
   controlStatus: string;
+  overloadType?: OverloadType | null;
+  axleOverloadKg?: number;
+  axleGroupsOverloadedCount?: number;
   /** Overall compliance status: LEGAL, WARNING, or OVERLOAD */
   overallStatus?: string;
   violationReason?: string;
@@ -282,6 +291,7 @@ export interface SearchWeighingParams {
   isSentToYard?: boolean;
   minOverloadKg?: number;
   maxOverloadKg?: number;
+  overloadType?: OverloadTypeFilter;
   viewMode?: 'list' | 'images' | 'line';
   pageNumber?: number;
   pageSize?: number;
@@ -599,6 +609,13 @@ export interface WeighingStatistics {
   complianceRate: number;
   totalFeesKes: number;
   avgOverloadKg: number;
+  /** Same split fields as the dashboard WeighingStatistics. overloadedCount stays the gross (GVW) count. */
+  grossOverloadCount?: number;
+  axleOverloadCount?: number;
+  axleOnlyOverloadCount?: number;
+  bothOverloadCount?: number;
+  avgAxleOverloadKg?: number;
+  overloadReportingMode?: 'gross' | 'split';
 }
 
 export async function getWeighingStatistics(params: {
@@ -968,6 +985,9 @@ export interface AxleConfiguration {
   description?: string;
   axleNumber: number;
   gvwPermissibleKg: number;
+  /** Per-configuration GVW tolerance override in kg; the server applies it when 1000 kg or more. */
+  toleranceKg?: number;
+  tolerancePercentage?: number;
   isStandard: boolean;
   legalFramework: string;
   visualDiagramUrl?: string;

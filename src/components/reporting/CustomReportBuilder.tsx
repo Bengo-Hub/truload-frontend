@@ -14,6 +14,7 @@ import { Eye, FileSpreadsheet, Loader2, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useReportCatalog, useDownloadReport } from '@/hooks/queries/useReportQueries';
 import { triggerBlobDownload } from '@/lib/api/reports';
+import { OVERLOAD_TYPE_FILTER_OPTIONS } from '@/lib/api/dashboard';
 import {
   useReportConfigs, useSaveReportConfig, useDeleteReportConfig,
 } from '@/hooks/queries/useReportConfigQueries';
@@ -92,6 +93,11 @@ export function CustomReportBuilder() {
   // this report's OTHER declared filters (county/subcounty/weighing type/compliance status/etc.).
   const dynamicFilters: ReportFilterDefinition[] =
     selectedReport?.filters?.filter((f) => f.key !== 'stationId') ?? [];
+  // Wherever a report filters by control status it also takes an overload type. Add the control
+  // here unless the catalog already declares it.
+  const showOverloadTypeFilter =
+    dynamicFilters.some((f) => f.key === 'controlStatus' || f.key === 'status') &&
+    !dynamicFilters.some((f) => f.key === 'overloadType');
 
   const toggleColumn = (key: string, checked: boolean) => {
     setSelectedColumns((prev) => (checked ? [...prev, key] : prev.filter((c) => c !== key)));
@@ -140,6 +146,7 @@ export function CustomReportBuilder() {
           roadId: filterValues.roadId,
           weighingType: filterValues.weighingType,
           controlStatus: filterValues.controlStatus,
+          overloadType: filterValues.overloadType,
           useDefaults,
           columns: useDefaults ? undefined : selectedColumns,
           chartType: useDefaults ? undefined : chartType,
@@ -266,6 +273,25 @@ export function CustomReportBuilder() {
                   }
                   return null;
                 })}
+                {showOverloadTypeFilter && (
+                  <div className="space-y-2">
+                    <Label className="text-xs text-gray-500">Overload type</Label>
+                    <Select
+                      value={filterValues.overloadType ?? 'all'}
+                      onValueChange={(v) => setFilterValue('overloadType', v === 'all' ? undefined : v)}
+                    >
+                      <SelectTrigger className="h-10" aria-label="Overload type">
+                        <SelectValue placeholder="All overload types" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All overload types</SelectItem>
+                        {OVERLOAD_TYPE_FILTER_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
             </div>
           )}

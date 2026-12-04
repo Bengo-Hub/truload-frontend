@@ -76,6 +76,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { FinancialSummary } from './FinancialSummary';
+import { SettlementPanel, useSettlementGate } from './SettlementPanel';
 import { DriverModal } from '@/components/weighing/modals/DriverModal';
 import type { CreateDriverRequest, Driver } from '@/types/weighing';
 
@@ -173,6 +174,10 @@ export function ProsecutionSection({ caseId, caseNo: _caseNo, weighingId, driver
   const [showReconcileDialog, setShowReconcileDialog] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceDto | null>(null);
   const [driverModalOpen, setDriverModalOpen] = useState(false);
+  const [settlementDialogOpen, setSettlementDialogOpen] = useState(false);
+
+  // Tenant rule (KURA): every defendant needs a confirmed settlement before the station invoice.
+  const settlementGate = useSettlementGate(caseId, !!prosecution);
 
   // Payment form states
   const [paymentForm, setPaymentForm] = useState({
@@ -240,6 +245,11 @@ export function ProsecutionSection({ caseId, caseNo: _caseNo, weighingId, driver
       if (driverId && /national id|driver details|update driver/i.test(msg)) {
         toast.error(msg);
         setDriverModalOpen(true);
+        return;
+      }
+      if (/settlement/i.test(msg)) {
+        toast.error(msg);
+        setSettlementDialogOpen(true);
         return;
       }
       toast.error(msg || 'Failed to generate invoice');
@@ -607,6 +617,14 @@ export function ProsecutionSection({ caseId, caseNo: _caseNo, weighingId, driver
           {/* Financial Summary */}
           <FinancialSummary prosecutionId={prosecution.id} />
 
+          {/* Out of court settlement (station level) */}
+          <SettlementPanel
+            caseId={caseId}
+            readOnly={readOnly}
+            dialogOpen={settlementDialogOpen}
+            onDialogOpenChange={setSettlementDialogOpen}
+          />
+
           {/* Invoice Section */}
           <div className="border-t pt-4">
             <div className="flex items-center justify-between mb-4">
@@ -618,7 +636,8 @@ export function ProsecutionSection({ caseId, caseNo: _caseNo, weighingId, driver
                 <Button
                   size="sm"
                   onClick={handleGenerateInvoice}
-                  disabled={generateInvoiceMutation.isPending}
+                  disabled={generateInvoiceMutation.isPending || settlementGate.blocked}
+                  title={settlementGate.blocked ? settlementGate.reason : undefined}
                 >
                   {generateInvoiceMutation.isPending ? (
                     <Loader2 className="h-4 w-4 animate-spin mr-2" />
@@ -629,6 +648,12 @@ export function ProsecutionSection({ caseId, caseNo: _caseNo, weighingId, driver
                 </Button>
               )}
             </div>
+            {!readOnly && prosecution.status === 'pending' && !hasPendingInvoice && settlementGate.blocked && (
+              <p className="mb-3 flex items-start gap-2 rounded-md bg-amber-50 p-2 text-xs text-amber-800">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                {settlementGate.reason}
+              </p>
+            )}
 
             {invoices.length === 0 ? (
               <p className="text-gray-500 text-sm">No invoices generated yet</p>

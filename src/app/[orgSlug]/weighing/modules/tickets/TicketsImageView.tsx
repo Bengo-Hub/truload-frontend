@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import type { WeighingTransaction } from '@/lib/api/weighing';
 import { cn } from '@/lib/utils';
+import { ticketComplianceCode } from '@/lib/weighing/overloadType';
 import { Camera, Eye, Loader2, Printer } from 'lucide-react';
 
 interface TicketsImageViewProps {
@@ -17,11 +18,8 @@ interface TicketsImageViewProps {
   onPrint?: (ticket: WeighingTransaction) => void;
 }
 
-function getComplianceStatus(ticket: WeighingTransaction): 'LEGAL' | 'WARNING' | 'OVERLOAD' {
-  if (ticket.isCompliant) return 'LEGAL';
-  if (ticket.overloadKg > 2000) return 'OVERLOAD';
-  return 'WARNING';
-}
+/** Status comes from the server's controlStatus and overloadType, never from a kg threshold. */
+const getComplianceStatus = ticketComplianceCode;
 
 function getComplianceImage(status: 'LEGAL' | 'WARNING' | 'OVERLOAD') {
   if (status === 'LEGAL') return { src: '/images/weighing/greenbutton.png', alt: 'Compliant' };

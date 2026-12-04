@@ -37,6 +37,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { OverloadReportingModeCard } from '@/components/settings/OverloadReportingModeCard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { AddCountyModal } from '@/components/settings/prosecution/AddCountyModal';
@@ -64,6 +67,10 @@ export function ProsecutionSettingsTab() {
   const [defaultCountyId, setDefaultCountyId] = useState<string>('');
   const [defaultSubcountyId, setDefaultSubcountyId] = useState<string>('');
   const [defaultRoadId, setDefaultRoadId] = useState<string>('');
+  const [settlementRequired, setSettlementRequired] = useState(false);
+  const [repeatOffenderBasis, setRepeatOffenderBasis] = useState<'vehicle' | 'vehicle_or_party'>('vehicle');
+  const [offenceTextDriver, setOffenceTextDriver] = useState('');
+  const [offenceTextOwner, setOffenceTextOwner] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
 
   const { data: counties = [], isLoading: countiesLoading } = useCounties();
@@ -101,6 +108,10 @@ export function ProsecutionSettingsTab() {
     setDefaultCountyId(defaults.defaultCountyId ?? '');
     setDefaultSubcountyId(defaults.defaultSubcountyId ?? '');
     setDefaultRoadId(defaults.defaultRoadId ?? '');
+    setSettlementRequired(!!defaults.settlementRequiredBeforeInvoice);
+    setRepeatOffenderBasis(defaults.repeatOffenderBasis ?? 'vehicle');
+    setOffenceTextDriver(defaults.settlementOffenceTextDriver ?? '');
+    setOffenceTextOwner(defaults.settlementOffenceTextOwner ?? '');
   }, [defaults]);
 
   const handleSave = useCallback(async () => {
@@ -111,6 +122,10 @@ export function ProsecutionSettingsTab() {
         defaultCountyId: defaultCountyId || undefined,
         defaultSubcountyId: defaultSubcountyId || undefined,
         defaultRoadId: defaultRoadId || undefined,
+        settlementRequiredBeforeInvoice: settlementRequired,
+        repeatOffenderBasis,
+        settlementOffenceTextDriver: offenceTextDriver,
+        settlementOffenceTextOwner: offenceTextOwner,
       });
       toast.success('Prosecution defaults saved');
       setHasChanges(false);
@@ -123,6 +138,10 @@ export function ProsecutionSettingsTab() {
     defaultCountyId,
     defaultSubcountyId,
     defaultRoadId,
+    settlementRequired,
+    repeatOffenderBasis,
+    offenceTextDriver,
+    offenceTextOwner,
     updateDefaults,
   ]);
 
@@ -133,9 +152,24 @@ export function ProsecutionSettingsTab() {
       (defaults.defaultComplainantOfficerId ?? '') !== (defaultComplainantId || '') ||
       (defaults.defaultCountyId ?? '') !== (defaultCountyId || '') ||
       (defaults.defaultSubcountyId ?? '') !== (defaultSubcountyId || '') ||
-      (defaults.defaultRoadId ?? '') !== (defaultRoadId || '');
+      (defaults.defaultRoadId ?? '') !== (defaultRoadId || '') ||
+      !!defaults.settlementRequiredBeforeInvoice !== settlementRequired ||
+      (defaults.repeatOffenderBasis ?? 'vehicle') !== repeatOffenderBasis ||
+      (defaults.settlementOffenceTextDriver ?? '') !== offenceTextDriver ||
+      (defaults.settlementOffenceTextOwner ?? '') !== offenceTextOwner;
     setHasChanges(changed);
-  }, [defaults, defaultCourtId, defaultComplainantId, defaultCountyId, defaultSubcountyId, defaultRoadId]);
+  }, [
+    defaults,
+    defaultCourtId,
+    defaultComplainantId,
+    defaultCountyId,
+    defaultSubcountyId,
+    defaultRoadId,
+    settlementRequired,
+    repeatOffenderBasis,
+    offenceTextDriver,
+    offenceTextOwner,
+  ]);
 
   const complainantUsers = users.filter((u) =>
     (u.roles ?? []).some((r) => isProsecutionRelatedRole(r))
@@ -326,6 +360,62 @@ export function ProsecutionSettingsTab() {
               <p className="text-xs text-muted-foreground">Filtered to users with case or prosecution related roles.</p>
             </div>
 
+            <div className="space-y-4 pt-4">
+              <p className="text-sm font-medium">Out of court settlement</p>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <Label htmlFor="settlement-required">Require a confirmed settlement before the invoice</Label>
+                  <p className="text-xs text-muted-foreground">
+                    When on, the station invoice can only be generated once every defendant (driver and owner)
+                    has a confirmed out of court settlement.
+                  </p>
+                </div>
+                <Switch
+                  id="settlement-required"
+                  checked={settlementRequired}
+                  onCheckedChange={setSettlementRequired}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="repeat-offender-basis">Repeat offender basis</Label>
+                <Select
+                  value={repeatOffenderBasis}
+                  onValueChange={(v) => setRepeatOffenderBasis(v as 'vehicle' | 'vehicle_or_party')}
+                >
+                  <SelectTrigger id="repeat-offender-basis">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="vehicle">Same vehicle only</SelectItem>
+                    <SelectItem value="vehicle_or_party">Same vehicle, driver or owner</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">Decides which earlier convictions count towards the conviction number.</p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="offence-text-driver">Offence text for the driver</Label>
+                <Textarea
+                  id="offence-text-driver"
+                  rows={3}
+                  value={offenceTextDriver}
+                  onChange={(e) => setOffenceTextDriver(e.target.value)}
+                  placeholder="Contrary to section 56(1) as read with section 58(1) of the Traffic Act and Rule 41(2)..."
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="offence-text-owner">Offence text for the owner</Label>
+                <Textarea
+                  id="offence-text-owner"
+                  rows={3}
+                  value={offenceTextOwner}
+                  onChange={(e) => setOffenceTextOwner(e.target.value)}
+                  placeholder="Contrary to section 55(2) as read with section 58(1) of the Traffic Act and Rule 41(2)..."
+                />
+              </div>
+            </div>
+
             <div className="pt-2">
               <Button onClick={handleSave} disabled={!hasChanges || updateDefaults.isPending}>
                 {updateDefaults.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
@@ -333,6 +423,8 @@ export function ProsecutionSettingsTab() {
               </Button>
             </div>
           </Card>
+
+          <OverloadReportingModeCard />
         </TabsContent>
 
         <TabsContent value="location-hierarchy" className="mt-4 space-y-4">

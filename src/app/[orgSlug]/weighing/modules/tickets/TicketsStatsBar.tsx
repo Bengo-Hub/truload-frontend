@@ -3,7 +3,7 @@
 import { SummaryCard } from '@/components/weighing/SummaryCard';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import type { WeighingStatistics } from '@/lib/api/weighing';
-import { AlertCircle, AlertTriangle, Banknote, CheckCircle2, Package, Scale, TrendingUp } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Banknote, CheckCircle2, Package, Scale, TrendingUp, Weight } from 'lucide-react';
 
 interface TicketsStatsBarProps {
   stats?: WeighingStatistics;
@@ -50,8 +50,13 @@ export default function TicketsStatsBar({ stats, isLoading }: TicketsStatsBarPro
     );
   }
 
+  const split = stats?.overloadReportingMode === 'split';
+  const grossCount = stats?.grossOverloadCount ?? stats?.overloadedCount ?? 0;
+  const axleOnly = stats?.axleOnlyOverloadCount ?? 0;
+  const both = stats?.bothOverloadCount ?? 0;
+
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
       <SummaryCard
         title="Total Weighings"
         value={stats?.totalWeighings ?? 0}
@@ -66,12 +71,29 @@ export default function TicketsStatsBar({ stats, isLoading }: TicketsStatsBarPro
         iconColor="text-green-600"
         iconBgColor="bg-green-100"
       />
+      {split ? (
+        <SummaryCard
+          title="Gross only / Both"
+          value={`${Math.max(0, grossCount - both).toLocaleString()} / ${both.toLocaleString()}`}
+          icon={AlertTriangle}
+          iconColor="text-red-600"
+          iconBgColor="bg-red-100"
+        />
+      ) : (
+        <SummaryCard
+          title="Overloaded (GVW)"
+          value={grossCount}
+          icon={AlertTriangle}
+          iconColor="text-red-600"
+          iconBgColor="bg-red-100"
+        />
+      )}
       <SummaryCard
-        title="Overloaded"
-        value={stats?.overloadedCount ?? 0}
-        icon={AlertTriangle}
-        iconColor="text-red-600"
-        iconBgColor="bg-red-100"
+        title={split ? 'Axle only' : 'Axle overloads (GVW within limit)'}
+        value={axleOnly}
+        icon={Weight}
+        iconColor="text-amber-600"
+        iconBgColor="bg-amber-100"
       />
       <SummaryCard
         title="Warnings"

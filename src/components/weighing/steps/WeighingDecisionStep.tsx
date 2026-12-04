@@ -47,6 +47,7 @@ interface WeighingDecisionStepProps {
   // Navigation
   onBack?: () => void;
   operationalToleranceKg?: number;
+  axleOverload?: boolean;
 }
 
 export function WeighingDecisionStep({
@@ -78,6 +79,7 @@ export function WeighingDecisionStep({
   commercialWeighingFeeKes,
   onBack,
   operationalToleranceKg,
+  axleOverload,
 }: WeighingDecisionStepProps) {
   const isOnline = useOnlineStatus();
   return (
@@ -147,6 +149,7 @@ export function WeighingDecisionStep({
         isCommercial={isCommercial}
         commercialWeighingFeeKes={commercialWeighingFeeKes}
         operationalToleranceKg={operationalToleranceKg}
+        axleOverload={axleOverload}
       />
 
       {onBack && (
