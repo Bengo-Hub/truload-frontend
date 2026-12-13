@@ -72,6 +72,8 @@ export interface ReportFilterParams {
   controlStatus?: string;
   /** any, gross, gross_only, axle, axle_only or both. Sent wherever a control status filter applies. */
   overloadType?: string;
+  /** What compliance rates in the report measure: gvw, axle, combined or strict. Omit for the tenant default. */
+  complianceBasis?: string;
   format?: 'pdf' | 'csv' | 'xlsx';
   /** Structured custom-report-builder column selection (header/key values). Ignored server-side
    *  unless `useDefaults` is explicitly false. */
@@ -107,13 +109,14 @@ export async function downloadReport(
 ): Promise<{ blob: Blob; fileName: string; contentType: string }> {
   const {
     format = 'pdf', dateFrom, dateTo, stationId, countyId, subcountyId, roadId, status, weighingType, controlStatus,
-    overloadType, columns, chartType, useDefaults,
+    overloadType, complianceBasis, columns, chartType, useDefaults,
   } = filters;
 
   const response = await apiClient.get(`/reports/${module}/${reportType}`, {
     params: {
       format, dateFrom, dateTo, stationId, countyId, subcountyId, roadId, status, weighingType, controlStatus,
       overloadType,
+      complianceBasis,
       columns: columns?.length ? columns.join(',') : undefined,
       chartType,
       useDefaults,

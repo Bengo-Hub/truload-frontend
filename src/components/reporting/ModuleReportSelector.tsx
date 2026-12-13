@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { useReportCatalog, useDownloadReport } from '@/hooks/queries/useReportQueries';
 import { triggerBlobDownload, type ReportDefinition } from '@/lib/api/reports';
 import { OVERLOAD_TYPE_FILTER_OPTIONS } from '@/lib/api/dashboard';
+import { COMPLIANCE_BASES } from '@/lib/weighing/complianceBasis';
 import { StationSelectFilter } from '@/components/filters/StationSelectFilter';
 import { ReportPreviewDialog } from './ReportPreviewDialog';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
@@ -77,6 +78,7 @@ export function ModuleReportSelector() {
   const [weighingType, setWeighingType] = useState('all');
   const [controlStatus, setControlStatus] = useState('all');
   const [overloadType, setOverloadType] = useState('all');
+  const [complianceBasis, setComplianceBasis] = useState('default');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
   const [previewFileName, setPreviewFileName] = useState('');
@@ -161,6 +163,7 @@ export function ModuleReportSelector() {
           weighingType: module === 'weighing' && weighingType && weighingType !== 'all' ? weighingType : undefined,
           controlStatus: module === 'weighing' && controlStatus && controlStatus !== 'all' ? controlStatus : undefined,
           overloadType: module === 'weighing' && overloadType !== 'all' ? overloadType : undefined,
+          complianceBasis: module === 'weighing' && complianceBasis !== 'default' ? complianceBasis : undefined,
         },
       });
 
@@ -278,6 +281,22 @@ export function ModuleReportSelector() {
                       {OVERLOAD_TYPE_FILTER_OPTIONS.map((opt) => (
                         <SelectItem key={opt.value} value={opt.value}>
                           {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Compliance rate basis</Label>
+                  <Select value={complianceBasis} onValueChange={setComplianceBasis}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Tenant default" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="default">Tenant default</SelectItem>
+                      {COMPLIANCE_BASES.map((b) => (
+                        <SelectItem key={b.value} value={b.value}>
+                          {b.label}
                         </SelectItem>
                       ))}
                     </SelectContent>

@@ -22,6 +22,7 @@ import Image from 'next/image';
 import { ReactNode, useState } from 'react';
 import { AppSidebar } from './AppSidebar';
 import { WorkingStationSwitcher } from './WorkingStationSwitcher';
+import { SignatureRequestPrompt } from '@/components/shared/SignatureRequestPrompt';
 import { useSelectedStationId } from '@/hooks/useWorkingStation';
 
 const LOGO_FALLBACK = '/truload-logo.svg';
@@ -148,6 +149,7 @@ export function AppShell({ children, title, subtitle }: AppShellProps) {
         </header>
         <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-4 sm:px-4 sm:py-6 lg:py-8 lg:px-8">
           <div className="max-w-[1920px] mx-auto w-full min-w-0">{children}</div>
+          <SignatureRequestPrompt />
         </main>
         <footer className="shrink-0 border-t border-gray-200 bg-white px-6 py-3">
           <div className="flex items-center justify-between text-[11px] text-gray-400">

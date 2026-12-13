@@ -33,6 +33,7 @@ import type { RoleDto } from '@/types/setup';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Clock, Database, Download, FileText, Info, Key, Loader2, RefreshCcw, Save, ShieldAlert, Trash2, Upload, XCircle } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
+import { AuditRetentionCard } from '@/components/setup/AuditRetentionCard';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -547,6 +548,7 @@ export default function SecurityPage() {
 
             {/* Audit Logs Tab */}
             <TabsContent value="audit" className="space-y-4">
+              <AuditRetentionCard />
               {/* Summary Cards */}
               {auditSummary && (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from 'react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SummaryCard } from '@/components/weighing/SummaryCard';
+import { COMPLIANCE_BASES, defaultComplianceBasis, type ComplianceBasis } from '@/lib/weighing/complianceBasis';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import type { WeighingStatistics } from '@/lib/api/weighing';
 import { AlertCircle, AlertTriangle, Banknote, CheckCircle2, Package, Scale, TrendingUp, Weight } from 'lucide-react';
@@ -102,13 +105,45 @@ export default function TicketsStatsBar({ stats, isLoading }: TicketsStatsBarPro
         iconColor="text-yellow-600"
         iconBgColor="bg-yellow-100"
       />
-      <SummaryCard
-        title="Compliance Rate"
-        value={stats ? `${Math.round(stats.complianceRate)}%` : '—'}
-        icon={TrendingUp}
-        iconColor="text-emerald-600"
-        iconBgColor="bg-emerald-100"
-      />
+      <ComplianceRateCard stats={stats} />
     </div>
+  );
+}
+
+/**
+ * Compliance rate with a switch for what it measures. The statistics response carries every
+ * basis, so switching needs no new request. The default follows the tenant: GVW for Traffic Act
+ * tenants, GVW and axle for EAC tenants.
+ */
+function ComplianceRateCard({ stats }: { stats?: WeighingStatistics }) {
+  const serverBasis = stats?.complianceBasis ?? defaultComplianceBasis(stats?.overloadReportingMode);
+  const [chosen, setChosen] = useState<ComplianceBasis | null>(null);
+  const basis = chosen ?? serverBasis;
+  const rate = stats?.complianceRates?.[basis] ?? (basis === serverBasis ? stats?.complianceRate : undefined);
+  const hint = COMPLIANCE_BASES.find((b) => b.value === basis)?.hint;
+
+  return (
+    <SummaryCard
+      title="Compliance Rate"
+      value={stats && rate !== undefined ? `${Math.round(rate)}%` : '—'}
+      icon={TrendingUp}
+      iconColor="text-emerald-600"
+      iconBgColor="bg-emerald-100"
+      action={
+        <Select value={basis} onValueChange={(v) => setChosen(v as ComplianceBasis)}>
+          <SelectTrigger className="mt-1 h-7 w-auto gap-1 px-2 text-xs" aria-label="What the compliance rate measures">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {COMPLIANCE_BASES.map((b) => (
+              <SelectItem key={b.value} value={b.value} className="text-xs">
+                {b.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+      subtitle={<span title={hint}>{hint}</span>}
+    />
   );
 }

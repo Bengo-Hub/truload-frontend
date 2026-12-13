@@ -117,6 +117,51 @@ export async function getFailedAuditEntries(userId?: string, hours = 24) {
 }
 
 // ============================================================================
+// Retention and archives
+// ============================================================================
+
+export interface AuditRetention {
+  /** 0 keeps audit rows forever. */
+  retentionDays: number;
+  platformDefaultDays: number;
+  minDays: number;
+  maxDays: number;
+}
+
+export interface AuditLogExport {
+  id: string;
+  fromUtc: string;
+  toUtc: string;
+  rowCount: number;
+  sizeBytes: number;
+  retentionDays: number;
+  createdAt: string;
+}
+
+export async function getAuditRetention() {
+  return (await apiClient.get<AuditRetention>('/audit-logs/retention')).data;
+}
+
+export async function updateAuditRetention(retentionDays: number) {
+  return (await apiClient.put<AuditRetention>('/audit-logs/retention', { retentionDays })).data;
+}
+
+export async function getAuditLogExports() {
+  return (await apiClient.get<AuditLogExport[]>('/audit-logs/exports')).data;
+}
+
+/** Downloads an archive (gzip CSV) through the authenticated API. */
+export async function downloadAuditLogExport(exp: AuditLogExport) {
+  const response = await apiClient.get(`/audit-logs/exports/${exp.id}/download`, { responseType: 'blob' });
+  const url = URL.createObjectURL(response.data as Blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `audit-log-${exp.fromUtc.slice(0, 10)}-${exp.toUtc.slice(0, 10)}.csv.gz`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ============================================================================
 // Exported API Object
 // ============================================================================
 

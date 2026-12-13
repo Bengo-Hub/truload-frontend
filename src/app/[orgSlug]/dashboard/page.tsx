@@ -55,6 +55,7 @@ import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { useCurrency } from '@/hooks/useCurrency';
 import type { DashboardFilterParams } from '@/lib/api/dashboard';
 import { buildOverloadTrend } from '@/lib/weighing/overloadTrend';
+import { complianceBasisLabel } from '@/lib/weighing/complianceBasis';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -233,7 +234,7 @@ function OverviewTab({ filters, isCommercial }: TabProps) {
             </PermissionGate>
             {isEnforcement && (
               <PermissionGate permissions="weighing.read">
-                <StatCard title="Compliance Rate" value={`${getStatValue(weighingStats, 'complianceRate')}%`} icon={Percent} color="bg-green-500" />
+                <StatCard title={`Compliance Rate (${complianceBasisLabel((weighingStats as { complianceBasis?: string } | undefined)?.complianceBasis)})`} value={`${getStatValue(weighingStats, 'complianceRate')}%`} icon={Percent} color="bg-green-500" />
               </PermissionGate>
             )}
             {isCommercial && (
@@ -388,7 +389,7 @@ function WeighingTab({ filters, isCommercial }: TabProps) {
             <StatCard title="Total Weighings" value={formatNumber(getStatValue(weighingStats, 'totalWeighings'))} icon={Scale} color="bg-blue-500" />
             {isEnforcement && (
               <>
-                <StatCard title="Compliance Rate" value={`${getStatValue(weighingStats, 'complianceRate')}%`} icon={CheckCircle} color="bg-green-500" />
+                <StatCard title={`Compliance Rate (${complianceBasisLabel((weighingStats as { complianceBasis?: string } | undefined)?.complianceBasis)})`} value={`${getStatValue(weighingStats, 'complianceRate')}%`} icon={CheckCircle} color="bg-green-500" />
                 {overloadMode === 'split' ? (
                   <StatCard title="Gross Overloads" value={formatNumber(grossCount)} icon={AlertTriangle} color="bg-red-500" />
                 ) : (

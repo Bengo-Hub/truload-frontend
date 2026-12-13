@@ -123,6 +123,11 @@ export interface WeighingStatistics {
   avgAxleOverloadKg?: number;
   /** gross: Traffic Act style (KURA), axle overloads shown as a side figure. split: gross, axle only and both shown apart (KeNHA). */
   overloadReportingMode?: OverloadReportingMode;
+  /** What complianceRate measures (lib/weighing/complianceBasis); defaults to the tenant's mode. */
+  complianceBasis?: import('@/lib/weighing/complianceBasis').ComplianceBasis;
+  compliantCount?: number;
+  /** Every basis side by side: gvw, axle, combined, strict. */
+  complianceRates?: Partial<Record<import('@/lib/weighing/complianceBasis').ComplianceBasis, number>>;
 }
 
 export type OverloadReportingMode = 'gross' | 'split';

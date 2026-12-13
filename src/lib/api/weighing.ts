@@ -616,6 +616,11 @@ export interface WeighingStatistics {
   bothOverloadCount?: number;
   avgAxleOverloadKg?: number;
   overloadReportingMode?: 'gross' | 'split';
+  /** What complianceRate measures (lib/weighing/complianceBasis). */
+  complianceBasis?: import('@/lib/weighing/complianceBasis').ComplianceBasis;
+  compliantCount?: number;
+  /** Every basis side by side: gvw, axle, combined, strict. */
+  complianceRates?: Partial<Record<import('@/lib/weighing/complianceBasis').ComplianceBasis, number>>;
 }
 
 export async function getWeighingStatistics(params: {
