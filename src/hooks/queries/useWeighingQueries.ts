@@ -203,7 +203,19 @@ export function useStations() {
 }
 
 /**
- * Fetch current user's station
+ * Stations the signed-in user can work at (primary, assigned, or all for HQ users).
+ */
+export function useMyStations(enabled = true) {
+  return useQuery({
+    queryKey: [...QUERY_KEYS.STATIONS, 'my-stations'],
+    queryFn: weighingApi.fetchMyStations,
+    ...QUERY_OPTIONS.semiStatic,
+    enabled,
+  });
+}
+
+/**
+ * Fetch current user's working station (the X-Station-ID station when allowed, else the primary).
  */
 export function useMyStation() {
   return useQuery({

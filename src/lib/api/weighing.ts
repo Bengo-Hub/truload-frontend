@@ -959,6 +959,21 @@ export async function fetchMyStation(): Promise<Station | null> {
   }
 }
 
+/** A station the signed-in user can work at. */
+export interface MyStation extends Station {
+  /** The user's primary (home) station. */
+  isPrimary: boolean;
+}
+
+/**
+ * Stations the signed-in user can work at. HQ users, Superuser and System Admin get every
+ * active station of their organisation; others get their primary station plus assigned ones.
+ */
+export async function fetchMyStations(): Promise<MyStation[]> {
+  const { data } = await apiClient.get<MyStation[]>('/Stations/my-stations');
+  return data;
+}
+
 export async function getStationById(id: string): Promise<Station> {
   const { data } = await apiClient.get<Station>(`/Stations/${id}`);
   return data;

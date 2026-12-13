@@ -16,7 +16,12 @@ import {
 } from '@/components/ui/dialog';
 import { PermissionActionButton } from '@/components/ui/permission-action-button';
 import { PdfPreviewDialog } from '@/components/shared/PdfPreviewDialog';
-import { SettlementDialog, activeSettlementFor } from '@/components/case/SettlementDialog';
+import {
+  SettlementDialog,
+  activeSettlementFor,
+  isOwnerCoveredByDriver,
+} from '@/components/case/SettlementDialog';
+import { cn } from '@/lib/utils';
 import { SettlementStatusBadge } from '@/components/case/SettlementStatusBadge';
 import { useDocumentPreview } from '@/hooks/useDocumentPreview';
 import {
@@ -34,7 +39,8 @@ const ROLE_LABEL: Record<SettlementPartyRole, string> = { driver: 'Driver', owne
 
 /**
  * Whether the station invoice is blocked by a missing confirmed settlement.
- * Mirrors the server rule: when the tenant requires it, every defendant in the prefill needs one.
+ * Mirrors the server rule: when the tenant requires it, one confirmed settlement from the driver
+ * or the owner is enough. An absent owner never blocks the invoice.
  */
 export function useSettlementGate(caseId: string, enabled: boolean) {
   const { data: prefill } = useSettlementPrefill(caseId, enabled);
@@ -73,6 +79,7 @@ export function SettlementPanel({ caseId, readOnly, dialogOpen, onDialogOpenChan
   const [voidReason, setVoidReason] = useState('');
 
   const parties = prefill?.parties ?? [];
+  const anyConfirmed = settlements.some((s) => s.status === 'confirmed');
   // Nothing to show when settlements are not required and none were started.
   if (!prefill?.requiredBeforeInvoice && settlements.length === 0 && readOnly) return null;
 
@@ -121,12 +128,30 @@ export function SettlementPanel({ caseId, readOnly, dialogOpen, onDialogOpenChan
           {parties.map((p) => {
             const s = activeSettlementFor(settlements, p.partyRole);
             const name = s?.partyName || [p.form.firstName, p.form.surname].filter(Boolean).join(' ') || '-';
+            const covered = isOwnerCoveredByDriver(p, settlements);
+            // One confirmed settlement is enough for the invoice, so a missing one is not a blocker.
+            const notNeeded = !s && !covered && anyConfirmed;
             return (
-              <li key={p.partyRole} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+              <li
+                key={p.partyRole}
+                className={cn(
+                  'flex flex-wrap items-center gap-3 px-3 py-2 text-sm',
+                  (covered || notNeeded) && 'text-gray-500'
+                )}
+              >
                 <span className="w-16 font-medium">{ROLE_LABEL[p.partyRole]}</span>
-                <span className="flex-1 truncate">{name}</span>
+                <span className="flex-1 truncate">
+                  {name}
+                  {s?.partyRole === 'driver' && s.driverIsOwner && (
+                    <span className="ml-2 text-xs text-gray-500">(also the owner)</span>
+                  )}
+                </span>
                 {s ? (
                   <SettlementStatusBadge status={s.status} method={s.method} />
+                ) : covered ? (
+                  <span className="text-xs text-gray-500">Covered by driver</span>
+                ) : notNeeded ? (
+                  <span className="text-xs text-gray-400">Not needed</span>
                 ) : (
                   <span className="text-xs text-gray-500">Not started</span>
                 )}
@@ -146,7 +171,7 @@ export function SettlementPanel({ caseId, readOnly, dialogOpen, onDialogOpenChan
                       PDF
                     </Button>
                   )}
-                  {!readOnly && s?.status !== 'confirmed' && (
+                  {!readOnly && s?.status !== 'confirmed' && !covered && (
                     <PermissionActionButton
                       permission={['prosecution.settlement.create', 'prosecution.settlement.confirm']}
                       label={s ? 'Continue' : 'Start'}

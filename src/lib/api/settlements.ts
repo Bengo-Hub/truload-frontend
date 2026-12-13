@@ -26,6 +26,8 @@ export interface SettlementPrefillPartyDto {
   hasSavedSignature: boolean;
   existingSettlementId?: string;
   existingStatus?: string;
+  /** Owner party only: a live driver settlement was signed with driverIsOwner, so no owner settlement is needed. */
+  coveredByDriver?: boolean;
 }
 
 export interface SettlementPrefillDto {
@@ -61,12 +63,16 @@ export interface SettlementDto {
   officerName?: string;
   hasScannedCopy: boolean;
   voidReason?: string;
+  /** Driver settlement only: the driver is also the vehicle owner, so it covers both offences. */
+  driverIsOwner?: boolean;
   createdAt: string;
 }
 
 export interface CreateSettlementRequest {
   partyRole: SettlementPartyRole;
   form: SettlementFormDto;
+  /** Only sent for the driver. */
+  driverIsOwner?: boolean;
 }
 
 export interface SignatureInput {

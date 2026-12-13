@@ -2,6 +2,7 @@
 
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { AppShell } from '@/components/layout/AppShell';
+import { WorkingStationRequiredCard, useNeedsWorkingStation } from '@/components/layout/WorkingStationRequired';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -93,6 +94,7 @@ export default function MobileWeighingPage() {
 
   // TanStack Query hooks for data fetching with caching
   const { data: currentStation, isLoading: isLoadingStation, error: stationError } = useMyStation();
+  const needsWorkingStation = useNeedsWorkingStation();
 
   const {
     data: axleConfigurations = [],
@@ -1607,6 +1609,17 @@ export default function MobileWeighingPage() {
     : 'Loading...';
 
   const stationCode = currentStation?.code || '';
+
+  // HQ users on "all stations" must pick a station before weighing.
+  if (needsWorkingStation) {
+    return (
+      <AppShell title={isCommercial ? 'Commercial Weighing' : 'Mobile Weighing'}>
+        <ProtectedRoute requiredPermissions={['weighing.create']}>
+          <WorkingStationRequiredCard />
+        </ProtectedRoute>
+      </AppShell>
+    );
+  }
 
   // Loading state
   if (isLoadingData) {

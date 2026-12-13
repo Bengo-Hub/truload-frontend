@@ -14,6 +14,9 @@ export interface UserSummary {
   phoneNumber?: string;
   stationId?: string;
   stationName?: string;
+  /** Stations the user can also work at, besides the primary station. */
+  additionalStationIds?: string[];
+  additionalStationNames?: string[];
   organizationId?: string;
   organizationName?: string;
   departmentId?: string;
@@ -30,6 +33,8 @@ export interface UpdateUserRequest {
   organizationId?: string;
   stationId?: string;
   departmentId?: string;
+  /** Omit to leave unchanged; an empty array clears them. */
+  additionalStationIds?: string[];
 }
 
 export interface CreateUserRequest {
@@ -41,6 +46,7 @@ export interface CreateUserRequest {
   stationId?: string;
   departmentId?: string;
   roleNames?: string[];
+  additionalStationIds?: string[];
 }
 
 export interface AssignRolesRequest {

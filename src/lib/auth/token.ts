@@ -25,6 +25,8 @@ export interface TenantContext {
   organizationId?: string;
   stationId?: string;
   isHqUser?: boolean;
+  /** Set on a fresh sign-in or station sign-in so a working station from an earlier session is dropped. */
+  resetWorkingStation?: boolean;
 }
 
 export function setTokens({ accessToken, refreshToken, expiresIn }: TokenBundle): void {
@@ -57,6 +59,7 @@ export function clearTokens(): void {
   localStorage.removeItem(IS_HQ_USER_KEY);
   localStorage.removeItem(SELECTED_STATION_ID_KEY);
   localStorage.removeItem(IS_PLATFORM_OWNER_KEY);
+  window.dispatchEvent(new Event(WORKING_STATION_CHANGED_EVENT));
 
   // Clear scale test caches (all keys starting with truload_scale_test_)
   const scaleTestKeysToRemove: string[] = [];
@@ -89,8 +92,12 @@ export function clearTokens(): void {
  * These are sent as X-Org-ID and X-Station-ID headers on all API requests.
  * When isHqUser is true, we do not store stationId so backend does not filter by station; HQ users can set a selected station for drill-down via setSelectedStationId.
  */
-export function setTenantContext({ organizationId, stationId, isHqUser }: TenantContext): void {
+export function setTenantContext({ organizationId, stationId, isHqUser, resetWorkingStation }: TenantContext): void {
   if (typeof window === 'undefined') return;
+
+  if (resetWorkingStation) {
+    localStorage.removeItem(SELECTED_STATION_ID_KEY);
+  }
 
   if (organizationId) {
     localStorage.setItem(ORG_ID_KEY, organizationId);
@@ -99,7 +106,8 @@ export function setTenantContext({ organizationId, stationId, isHqUser }: Tenant
     if (isHqUser) {
       localStorage.setItem(IS_HQ_USER_KEY, '1');
       localStorage.removeItem(STATION_ID_KEY);
-      if (stationId) {
+      // Seed the working station once; a later profile refresh must not undo the user's choice.
+      if (stationId && !localStorage.getItem(SELECTED_STATION_ID_KEY)) {
         localStorage.setItem(SELECTED_STATION_ID_KEY, stationId);
       }
     } else {
@@ -132,30 +140,43 @@ export function getIsHqUser(): boolean {
   return localStorage.getItem(IS_HQ_USER_KEY) === '1';
 }
 
-/** HQ users: set the selected station for drill-down (sent as X-Station-ID). Pass null to clear (view all stations). */
+/** Window event fired when the working station changes, so open screens can follow it. */
+export const WORKING_STATION_CHANGED_EVENT = 'truload:working-station-changed';
+
+/**
+ * Set the working station (sent as X-Station-ID). Any user can pick one of their stations.
+ * For HQ users it doubles as the report drill-down; null means all stations.
+ * For other users null falls back to their primary station.
+ */
 export function setSelectedStationId(stationId: string | null): void {
   if (typeof window === 'undefined') return;
+  const current = localStorage.getItem(SELECTED_STATION_ID_KEY);
   if (stationId) {
     localStorage.setItem(SELECTED_STATION_ID_KEY, stationId);
   } else {
     localStorage.removeItem(SELECTED_STATION_ID_KEY);
   }
+  if (current !== stationId) {
+    window.dispatchEvent(new Event(WORKING_STATION_CHANGED_EVENT));
+  }
 }
 
-/** HQ users: get the currently selected station for drill-down. */
+/** The selected working station, or null when none was picked. */
 export function getSelectedStationId(): string | null {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem(SELECTED_STATION_ID_KEY);
 }
 
 /**
- * Station ID to send in X-Station-ID header. For HQ users: selected station (or null = all stations). For non-HQ: their assigned station.
+ * Station ID to send in the X-Station-ID header.
+ * The selected working station wins for any user. Without one, HQ users get null (all stations)
+ * and other users get their primary station.
  */
 export function getEffectiveStationId(): string | null {
   if (typeof window === 'undefined') return null;
-  if (getIsHqUser()) {
-    return getSelectedStationId();
-  }
+  const selected = getSelectedStationId();
+  if (selected) return selected;
+  if (getIsHqUser()) return null;
   return localStorage.getItem(STATION_ID_KEY);
 }
 

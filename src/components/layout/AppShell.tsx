@@ -21,6 +21,8 @@ import { useSystemVersion } from '@/hooks/queries/useTechnicalQueries';
 import Image from 'next/image';
 import { ReactNode, useState } from 'react';
 import { AppSidebar } from './AppSidebar';
+import { WorkingStationSwitcher } from './WorkingStationSwitcher';
+import { useSelectedStationId } from '@/hooks/useWorkingStation';
 
 const LOGO_FALLBACK = '/truload-logo.svg';
 
@@ -47,6 +49,8 @@ export function AppShell({ children, title, subtitle }: AppShellProps) {
     retry: 1,
   });
   const { data: stations = [] } = useStations();
+  // Subscribing re-renders the header when the working station changes.
+  useSelectedStationId();
   const effectiveStationId = getEffectiveStationId();
   const currentStation = effectiveStationId ? stations.find((s) => s.id === effectiveStationId) : null;
   const { data: unreadNotifications = [] } = useQuery({
@@ -110,6 +114,9 @@ export function AppShell({ children, title, subtitle }: AppShellProps) {
 
             {/* Right section: notifications + profile */}
             <div className="flex items-center gap-1.5 lg:gap-2 flex-shrink-0">
+              {/* Working station (only for users with more than one station) */}
+              <WorkingStationSwitcher className="min-w-0 max-w-[9rem] sm:min-w-[10rem] sm:max-w-[16rem]" />
+
               {/* Notification Bell */}
               <Button
                 variant="ghost"

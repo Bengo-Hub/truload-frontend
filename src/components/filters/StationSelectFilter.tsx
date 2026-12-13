@@ -15,9 +15,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useStations } from '@/hooks/queries/useWeighingQueries';
-import { getSelectedStationId, setSelectedStationId } from '@/lib/auth/token';
+import { setSelectedStationId } from '@/lib/auth/token';
+import { useSelectedStationId } from '@/hooks/useWorkingStation';
 import { useAuthStore } from '@/stores/auth.store';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 export interface StationSelectFilterProps {
   /** Current filter value (station id or 'all'). For non-HQ/non-superuser this is ignored and user's station is used. */
@@ -46,11 +47,12 @@ export function StationSelectFilter({
   const isHqUser = user?.isHqUser ?? false;
   /** Only superuser or HQ users can change station; others see only their assigned station and field is disabled. */
   const canSelectStation = isSuperUser || isHqUser;
-  const userStationId = user?.stationId ?? undefined;
   const { data: stations = [] } = useStations();
 
-  // For HQ/superuser: keep selection in state so UI updates; sync to token for X-Station-ID header
-  const [hqSelected, setHqSelected] = useState<string | null>(() => getSelectedStationId());
+  // Shared with the working station switcher in the header, so both stay in step.
+  const hqSelected = useSelectedStationId();
+  // Non-HQ users see the station they are working at (their primary unless they switched).
+  const userStationId = (canSelectStation ? null : hqSelected) ?? user?.stationId ?? undefined;
 
   const effectiveValue = canSelectStation
     ? (hqSelected ?? ALL_STATIONS_VALUE)
@@ -70,7 +72,6 @@ export function StationSelectFilter({
     (newValue: string) => {
       if (canSelectStation) {
         const stationId = newValue === ALL_STATIONS_VALUE ? null : newValue;
-        setHqSelected(stationId);
         setSelectedStationId(stationId);
         onValueChange?.(stationId ?? undefined);
         onStationChange?.();

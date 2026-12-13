@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, FileText, Loader2, PenLine, ShieldCheck, Upload } from 'lucide-react';
+import { CheckCircle2, FileText, Info, Loader2, PenLine, ShieldCheck, Upload } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -84,11 +84,30 @@ export function activeSettlementFor(
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 }
 
+/**
+ * True when the driver signed as the owner too, so the owner needs no separate settlement.
+ * Uses the server flag and also the live driver settlement, so the owner tab updates
+ * as soon as the driver draft is saved.
+ */
+export function isOwnerCoveredByDriver(
+  party: SettlementPrefillPartyDto,
+  settlements: SettlementDto[]
+): boolean {
+  if (party.partyRole !== 'owner') return false;
+  if (activeSettlementFor(settlements, 'owner')) return false;
+  return !!party.coveredByDriver || !!activeSettlementFor(settlements, 'driver')?.driverIsOwner;
+}
+
+/** The dialog opens on the driver, who is usually the one at the station. */
+function defaultRole(prefill: SettlementPrefillDto): SettlementPartyRole | undefined {
+  return prefill.parties.find((p) => p.partyRole === 'driver')?.partyRole ?? prefill.parties[0]?.partyRole;
+}
+
 interface SettlementDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   caseId: string;
-  /** Tab to open on. Defaults to the first party. */
+  /** Tab to open on. Defaults to the driver. */
   initialRole?: SettlementPartyRole;
 }
 
@@ -100,7 +119,7 @@ export function SettlementDialog({ open, onOpenChange, caseId, initialRole }: Se
   useEffect(() => {
     if (!open) return;
     if (initialRole) setTab(initialRole);
-    else if (prefill?.parties[0]) setTab((t) => t || prefill.parties[0].partyRole);
+    else if (prefill?.parties[0]) setTab((t) => t || defaultRole(prefill) || '');
   }, [open, initialRole, prefill]);
 
   return (
@@ -131,7 +150,7 @@ export function SettlementDialog({ open, onOpenChange, caseId, initialRole }: Se
         )}
 
         {prefill && prefill.parties.length > 0 && (
-          <Tabs value={tab || prefill.parties[0].partyRole} onValueChange={setTab}>
+          <Tabs value={tab || defaultRole(prefill)} onValueChange={setTab}>
             <TabsList>
               {prefill.parties.map((p) => {
                 const s = activeSettlementFor(settlements, p.partyRole);
@@ -145,13 +164,28 @@ export function SettlementDialog({ open, onOpenChange, caseId, initialRole }: Se
             </TabsList>
             {prefill.parties.map((p) => (
               <TabsContent key={p.partyRole} value={p.partyRole} className="mt-4">
-                <PartySettlementFlow
-                  caseId={caseId}
-                  prefill={prefill}
-                  party={p}
-                  settlement={activeSettlementFor(settlements, p.partyRole)}
-                  onClose={() => onOpenChange(false)}
-                />
+                {isOwnerCoveredByDriver(p, settlements) ? (
+                  <div className="flex items-start gap-3 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+                    <Info className="mt-0.5 h-5 w-5 shrink-0" />
+                    <p>The driver signed as the owner as well; no separate owner settlement is needed.</p>
+                  </div>
+                ) : (
+                  <>
+                    {p.partyRole === 'owner' && !activeSettlementFor(settlements, 'owner') && (
+                      <p className="mb-4 rounded-md bg-gray-50 p-3 text-sm text-gray-600">
+                        If the owner is not at the station, the driver&apos;s settlement is enough to issue the
+                        invoice. The owner can sign later or send a signed copy.
+                      </p>
+                    )}
+                    <PartySettlementFlow
+                      caseId={caseId}
+                      prefill={prefill}
+                      party={p}
+                      settlement={activeSettlementFor(settlements, p.partyRole)}
+                      onClose={() => onOpenChange(false)}
+                    />
+                  </>
+                )}
               </TabsContent>
             ))}
           </Tabs>
@@ -186,6 +220,8 @@ function PartySettlementFlow({ caseId, prefill, party, settlement, onClose }: Pa
 
   const [step, setStep] = useState(() => stepForStatus(settlement));
   const [form, setForm] = useState<SettlementFormDto>(() => ({ ...party.form }));
+  const [driverIsOwner, setDriverIsOwner] = useState(() => !!settlement?.driverIsOwner);
+  const isDriver = party.partyRole === 'driver';
   const [partySignature, setPartySignature] = useState<SignatureValue | null>(null);
   const [officerSignature, setOfficerSignature] = useState<SignatureValue | null>(null);
   const [ackPayment, setAckPayment] = useState(false);
@@ -204,6 +240,11 @@ function PartySettlementFlow({ caseId, prefill, party, settlement, onClose }: Pa
     setStep((current) => Math.max(current, stepForStatus(settlement)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
+
+  const savedDriverIsOwner = settlement?.driverIsOwner;
+  useEffect(() => {
+    if (savedDriverIsOwner !== undefined) setDriverIsOwner(savedDriverIsOwner);
+  }, [savedDriverIsOwner]);
 
   const offenceText = party.partyRole === 'driver' ? prefill.offenceTextDriver : prefill.offenceTextOwner;
   const partyOwner = useMemo(
@@ -229,7 +270,11 @@ function PartySettlementFlow({ caseId, prefill, party, settlement, onClose }: Pa
 
   const saveDetails = async (): Promise<SettlementDto | null> => {
     try {
-      return await createMutation.mutateAsync({ partyRole: party.partyRole, form });
+      return await createMutation.mutateAsync({
+        partyRole: party.partyRole,
+        form,
+        ...(isDriver ? { driverIsOwner } : {}),
+      });
     } catch (error) {
       toast.error(apiMessage(error, 'Could not save the settlement details'));
       return null;
@@ -392,6 +437,25 @@ function PartySettlementFlow({ caseId, prefill, party, settlement, onClose }: Pa
               />
             </Field>
           </div>
+
+          {isDriver && (
+            <div className="space-y-1 rounded-md border p-3">
+              <label className="flex items-start gap-2 text-sm">
+                <Checkbox
+                  checked={driverIsOwner}
+                  onCheckedChange={(v) => setDriverIsOwner(v === true)}
+                  disabled={!canEditDetails}
+                  className="mt-0.5"
+                />
+                The driver is also the vehicle owner
+              </label>
+              {driverIsOwner && (
+                <p className="pl-6 text-xs text-gray-600">
+                  One settlement covers both the driver and the owner offences.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
             <ScannedUpload

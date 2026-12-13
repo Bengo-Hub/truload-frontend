@@ -62,6 +62,7 @@ export async function login(
       organizationId: data.user.organizationId,
       stationId: data.user.stationId,
       isHqUser,
+      resetWorkingStation: true,
     });
     // Platform owners (CODEVERTEX org) don't send tenant headers
     setIsPlatformOwner(data.user.organizationCode?.toUpperCase() === PLATFORM_OWNER_ORG_CODE);
@@ -100,6 +101,7 @@ export async function loginVerify2FA(
       organizationId: data.user.organizationId,
       stationId: data.user.stationId,
       isHqUser,
+      resetWorkingStation: true,
     });
     setIsPlatformOwner(data.user.organizationCode?.toUpperCase() === PLATFORM_OWNER_ORG_CODE);
   }
@@ -334,6 +336,7 @@ export async function selectStation(
       organizationId: data.user.organizationId,
       stationId: data.user.stationId,
       isHqUser: !!data.user.isHqUser,
+      resetWorkingStation: true,
     });
     setIsPlatformOwner(data.user.organizationCode?.toUpperCase() === PLATFORM_OWNER_ORG_CODE);
   }

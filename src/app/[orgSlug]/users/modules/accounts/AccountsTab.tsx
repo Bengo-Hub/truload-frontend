@@ -34,6 +34,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -166,6 +167,65 @@ const AVATAR_GRADIENTS: Record<string, string> = {
 };
 
 const NONE_VALUE = "__none__";
+
+// ---------------------------------------------------------------------------
+// Additional stations (users who work at more than one station)
+// ---------------------------------------------------------------------------
+
+/** Stations a user can be assigned on top of the primary: same organisation, never the primary. */
+function additionalStationChoices(
+  stations: StationDto[],
+  primaryStationId: string,
+  organizationId: string
+): StationDto[] {
+  return stations.filter(
+    (s) =>
+      s.id !== primaryStationId &&
+      s.isActive !== false &&
+      (!organizationId || s.organizationId === organizationId)
+  );
+}
+
+function AdditionalStationsField({
+  stations,
+  value,
+  onChange,
+  disabled,
+}: {
+  stations: StationDto[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+  disabled?: boolean;
+}) {
+  const toggle = (id: string, checked: boolean) =>
+    onChange(checked ? [...value, id] : value.filter((v) => v !== id));
+
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <Label>Additional stations</Label>
+      <p className="text-xs text-gray-500">
+        Other stations this user can switch to and weigh at. HQ users can already work at every station.
+      </p>
+      {stations.length === 0 ? (
+        <p className="text-xs text-gray-400">No other stations in this organisation.</p>
+      ) : (
+        <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border p-2">
+          {stations.map((s) => (
+            <label key={s.id} className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-gray-50">
+              <Checkbox
+                checked={value.includes(s.id)}
+                onCheckedChange={(c) => toggle(s.id, c === true)}
+                disabled={disabled}
+              />
+              <span className="truncate">{s.name}</span>
+              <span className="text-xs text-gray-500">{s.code}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -341,6 +401,7 @@ interface CreateUserFormValues {
   stationId: string;
   departmentId: string;
   roleNames: string[];
+  additionalStationIds: string[];
 }
 
 function CreateUserDialog({
@@ -351,6 +412,7 @@ function CreateUserDialog({
   stations,
   departments,
   stationSelectDisabled = false,
+  additionalStationOptions,
 }: {
   open: boolean;
   onClose: () => void;
@@ -360,6 +422,8 @@ function CreateUserDialog({
   departments: DepartmentDto[];
   /** When true, station dropdown shows only current user's station and is disabled (non-HQ/non-superuser). */
   stationSelectDisabled?: boolean;
+  /** Stations offered as additional stations. Omit to hide the field. */
+  additionalStationOptions?: StationDto[];
 }) {
   const queryClient = useQueryClient();
 
@@ -381,6 +445,7 @@ function CreateUserDialog({
       stationId: "",
       departmentId: "",
       roleNames: [],
+      additionalStationIds: [],
     },
   });
 
@@ -419,6 +484,8 @@ function CreateUserDialog({
       departmentId: values.departmentId || undefined,
       roleNames: selectedRoles.length > 0 ? selectedRoles : undefined,
     };
+    const additional = values.additionalStationIds.filter((id) => id !== values.stationId);
+    if (additionalStationOptions && additional.length > 0) payload.additionalStationIds = additional;
     createMutation.mutate(payload);
   }
 
@@ -595,6 +662,24 @@ function CreateUserDialog({
               />
             </div>
 
+            {additionalStationOptions && (
+              <Controller
+                name="additionalStationIds"
+                control={control}
+                render={({ field }) => (
+                  <AdditionalStationsField
+                    stations={additionalStationChoices(
+                      additionalStationOptions,
+                      watch("stationId"),
+                      watch("organizationId")
+                    )}
+                    value={field.value}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+            )}
+
             {/* Department */}
             <div className="space-y-2 sm:col-span-2">
               <Label>Department</Label>
@@ -672,6 +757,7 @@ interface EditUserFormValues {
   organizationId: string;
   stationId: string;
   departmentId: string;
+  additionalStationIds: string[];
 }
 
 function EditUserDialog({
@@ -685,7 +771,10 @@ function EditUserDialog({
   canEdit,
   canAssignRoles,
   stationSelectDisabled = false,
+  additionalStationOptions,
 }: {
+  /** Stations offered as additional stations. Omit to hide the field. */
+  additionalStationOptions?: StationDto[];
   user: UserSummary | null;
   open: boolean;
   onClose: () => void;
@@ -705,6 +794,7 @@ function EditUserDialog({
     handleSubmit,
     control,
     reset,
+    watch,
     formState: { isSubmitting, isDirty },
   } = useForm<EditUserFormValues>({
     defaultValues: {
@@ -713,6 +803,7 @@ function EditUserDialog({
       organizationId: "",
       stationId: "",
       departmentId: "",
+      additionalStationIds: [],
     },
   });
 
@@ -726,6 +817,7 @@ function EditUserDialog({
         organizationId: user.organizationId ?? "",
         stationId: user.stationId ?? "",
         departmentId: user.departmentId ?? "",
+        additionalStationIds: user.additionalStationIds ?? [],
       });
       setSelectedRoles(user.roles ?? []);
     }
@@ -764,6 +856,12 @@ function EditUserDialog({
       stationId: values.stationId || undefined,
       departmentId: values.departmentId || undefined,
     };
+    // Only send the list when it was touched (or the primary moved onto one of them): omitted means unchanged.
+    const additional = values.additionalStationIds.filter((id) => id !== values.stationId);
+    const before = [...(user.additionalStationIds ?? [])].sort().join(",");
+    if (additionalStationOptions && [...additional].sort().join(",") !== before) {
+      payload.additionalStationIds = additional;
+    }
     updateMutation.mutate({ id: user.id, payload });
   }
 
@@ -873,6 +971,24 @@ function EditUserDialog({
                     )}
                   />
                 </div>
+                {additionalStationOptions && (
+                  <Controller
+                    name="additionalStationIds"
+                    control={control}
+                    render={({ field }) => (
+                      <AdditionalStationsField
+                        stations={additionalStationChoices(
+                          additionalStationOptions,
+                          watch("stationId"),
+                          watch("organizationId")
+                        )}
+                        value={field.value}
+                        onChange={field.onChange}
+                        disabled={!canEdit}
+                      />
+                    )}
+                  />
+                )}
                 <div className="space-y-2 sm:col-span-2">
                   <Label>Department</Label>
                   <Controller
@@ -1016,6 +1132,13 @@ function ViewUserDialog({
             <DetailItem icon={Phone} label="Phone" value={user.phoneNumber} />
             <DetailItem icon={Building2} label="Organization" value={user.organizationName} />
             <DetailItem icon={MapPin} label="Station" value={user.stationName} />
+            {(user.additionalStationNames?.length ?? 0) > 0 && (
+              <DetailItem
+                icon={MapPin}
+                label="Additional stations"
+                value={user.additionalStationNames!.join(", ")}
+              />
+            )}
             <DetailItem
               icon={Building2}
               label="Department"
@@ -1767,6 +1890,14 @@ export default function AccountsTab() {
                     {/* Station */}
                     <TableCell className="hidden text-muted-foreground xl:table-cell">
                       {user.stationName ?? "\u2014"}
+                      {(user.additionalStationNames?.length ?? 0) > 0 && (
+                        <div
+                          className="truncate text-xs text-gray-400"
+                          title={user.additionalStationNames!.join(", ")}
+                        >
+                          Also: {user.additionalStationNames!.join(", ")}
+                        </div>
+                      )}
                     </TableCell>
 
                     {/* Status */}
@@ -1871,6 +2002,7 @@ export default function AccountsTab() {
           stations={stationsForForm}
           departments={departments}
           stationSelectDisabled={!canSelectStation}
+          additionalStationOptions={canSelectStation ? stations : undefined}
         />
       )}
 
@@ -1885,6 +2017,7 @@ export default function AccountsTab() {
         canEdit={canEdit}
         canAssignRoles={canAssignRoles}
         stationSelectDisabled={!canSelectStation}
+        additionalStationOptions={canSelectStation ? stations : undefined}
       />
 
       <ViewUserDialog
