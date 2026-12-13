@@ -34,6 +34,8 @@ export interface User {
   stationId?: string;
   /** True when user's assigned station is HQ; can access all stations (no station filter unless they select one). */
   isHqUser?: boolean;
+  /** Station chosen at sign-in when it differs from the primary one; becomes the working station. */
+  workingStationId?: string;
   departmentId?: string;
   lastLoginAt?: string;
 }

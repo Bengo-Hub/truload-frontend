@@ -18,6 +18,7 @@ import {
   getRefreshToken,
   PLATFORM_OWNER_ORG_CODE,
   setIsPlatformOwner,
+  setSelectedStationId,
   setTenantContext,
   setTokens,
 } from './token';
@@ -56,19 +57,27 @@ export async function login(
     });
   }
 
-  if (data.user) {
-    const isHqUser = !!data.user.isHqUser;
-    setTenantContext({
-      organizationId: data.user.organizationId,
-      stationId: data.user.stationId,
-      isHqUser,
-      resetWorkingStation: true,
-    });
-    // Platform owners (CODEVERTEX org) don't send tenant headers
-    setIsPlatformOwner(data.user.organizationCode?.toUpperCase() === PLATFORM_OWNER_ORG_CODE);
-  }
+  applySignedInUser(data);
 
   return data;
+}
+
+/**
+ * Stores tenant context for a fresh session. The station picked at sign-in, when it is not the
+ * primary one, becomes the working station; the primary assignment itself never changes.
+ */
+function applySignedInUser(data: LoginResponse): void {
+  if (!data.user) return;
+  setTenantContext({
+    organizationId: data.user.organizationId,
+    stationId: data.user.stationId,
+    isHqUser: !!data.user.isHqUser,
+    resetWorkingStation: true,
+  });
+  const working = data.user.workingStationId;
+  if (working && working !== data.user.stationId) setSelectedStationId(working);
+  // Platform owners (CODEVERTEX org) don't send tenant headers
+  setIsPlatformOwner(data.user.organizationCode?.toUpperCase() === PLATFORM_OWNER_ORG_CODE);
 }
 
 /**
@@ -95,16 +104,7 @@ export async function loginVerify2FA(
     expiresIn: data.expiresIn ?? 3600,
   });
 
-  if (data.user) {
-    const isHqUser = !!data.user.isHqUser;
-    setTenantContext({
-      organizationId: data.user.organizationId,
-      stationId: data.user.stationId,
-      isHqUser,
-      resetWorkingStation: true,
-    });
-    setIsPlatformOwner(data.user.organizationCode?.toUpperCase() === PLATFORM_OWNER_ORG_CODE);
-  }
+  applySignedInUser(data);
 
   return data;
 }
@@ -309,18 +309,16 @@ export async function getSsoPlatformOrganizations(
 }
 
 /**
- * Selects a station and issues a full truload JWT session.
- * For SSO path: provide ssoExchangeToken.
- * For local path (station switch): provide the current accessToken.
+ * Completes an SSO sign-in at the chosen station and issues a full truload JWT session.
+ * Changing station later happens in the app's station switcher, without a new sign-in.
  */
 export async function selectStation(
   stationCode: string,
-  options: { ssoExchangeToken?: string; accessToken?: string }
+  options: { ssoExchangeToken: string }
 ): Promise<LoginResponse> {
   const { data } = await apiClient.post<LoginResponse>('/auth/select-station', {
     stationCode,
     ssoExchangeToken: options.ssoExchangeToken,
-    accessToken: options.accessToken,
   });
 
   if (data.accessToken && data.refreshToken && data.expiresIn) {
@@ -331,15 +329,7 @@ export async function selectStation(
     });
   }
 
-  if (data.user) {
-    setTenantContext({
-      organizationId: data.user.organizationId,
-      stationId: data.user.stationId,
-      isHqUser: !!data.user.isHqUser,
-      resetWorkingStation: true,
-    });
-    setIsPlatformOwner(data.user.organizationCode?.toUpperCase() === PLATFORM_OWNER_ORG_CODE);
-  }
+  applySignedInUser(data);
 
   return data;
 }
