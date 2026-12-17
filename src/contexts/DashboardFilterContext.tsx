@@ -1,14 +1,14 @@
 /**
  * Dashboard Filter Context
  * Manages filter state shared across dashboard components.
- * Default station: HQ users get "all"; non-HQ users get their assigned station (from token/auth).
+ * Default station: all stations for admins, the working station for everyone else (useStationScope).
  */
 
 'use client';
 
-import { getIsHqUser, getStationId } from '@/lib/auth/token';
+import { useStationScope } from '@/hooks/useStationScope';
 import { getEatTodayDateOnly } from '@/lib/utils/dateRange';
-import { createContext, useContext, useState, useCallback, ReactNode, useMemo, useEffect } from 'react';
+import { createContext, useContext, useState, useCallback, ReactNode, useMemo } from 'react';
 
 export interface DashboardFilters {
   dateFrom: string;
@@ -40,15 +40,12 @@ const getDefaultDateRange = () => {
   };
 };
 
-/** Default stationId: HQ -> "all", non-HQ -> user's station or "all" if none. */
-function getDefaultStationId(): string {
-  if (typeof window === 'undefined') return 'all';
-  return getIsHqUser() ? 'all' : (getStationId() || 'all');
-}
+/** stationId stays undefined until the user picks one, so the default follows the signed-in user. */
+type ChosenFilters = Omit<DashboardFilters, 'stationId'> & { stationId?: string };
 
-const getDefaultFilters = (): DashboardFilters => ({
+const getDefaultFilters = (): ChosenFilters => ({
   ...getDefaultDateRange(),
-  stationId: 'all',
+  stationId: undefined,
   weighingType: 'all',
   controlStatus: 'all',
 });
@@ -56,41 +53,27 @@ const getDefaultFilters = (): DashboardFilters => ({
 const DashboardFilterContext = createContext<DashboardFilterContextValue | null>(null);
 
 export function DashboardFilterProvider({ children }: { children: ReactNode }) {
-  const [filters, setFiltersState] = useState<DashboardFilters>(getDefaultFilters);
+  const { defaultStationId } = useStationScope();
+  const [chosen, setChosen] = useState<ChosenFilters>(getDefaultFilters);
 
-  // Sync stationId from token on mount: HQ -> "all", non-HQ -> user station
-  useEffect(() => {
-    const stationId = getDefaultStationId();
-    setFiltersState((prev) => (prev.stationId === stationId ? prev : { ...prev, stationId }));
+  const filters = useMemo<DashboardFilters>(
+    () => ({ ...chosen, stationId: chosen.stationId ?? defaultStationId ?? 'all' }),
+    [chosen, defaultStationId]
+  );
+
+  // The station list only offers what the user may see, and the API enforces it.
+  const setFilters = useCallback((newFilters: Partial<DashboardFilters>) => {
+    setChosen((prev) => ({ ...prev, ...newFilters }));
   }, []);
 
   const setFilter = useCallback(<K extends keyof DashboardFilters>(
     key: K,
     value: DashboardFilters[K]
   ) => {
-    // Non-HQ users cannot change the station filter — enforce server-assigned station
-    if (key === 'stationId' && !getIsHqUser()) return;
-    setFiltersState((prev) => ({ ...prev, [key]: value }));
+    setChosen((prev) => ({ ...prev, [key]: value }));
   }, []);
 
-  const setFilters = useCallback((newFilters: Partial<DashboardFilters>) => {
-    // Non-HQ users cannot change the station filter
-    if ('stationId' in newFilters && !getIsHqUser()) {
-      const { stationId: _, ...rest } = newFilters;
-      setFiltersState((prev) => ({ ...prev, ...rest }));
-      return;
-    }
-    setFiltersState((prev) => ({ ...prev, ...newFilters }));
-  }, []);
-
-  const resetFilters = useCallback(() => {
-    setFiltersState({
-      ...getDefaultDateRange(),
-      stationId: getDefaultStationId(),
-      weighingType: 'all',
-      controlStatus: 'all',
-    });
-  }, []);
+  const resetFilters = useCallback(() => setChosen(getDefaultFilters()), []);
 
   const value = useMemo(
     () => ({ filters, setFilter, setFilters, resetFilters }),

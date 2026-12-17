@@ -18,8 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useMyStations, useStations } from '@/hooks/queries/useWeighingQueries';
-import { useSelectedStationId } from '@/hooks/useWorkingStation';
-import { useAuthStore } from '@/stores/auth.store';
+import { useStationScope } from '@/hooks/useStationScope';
 import { useCallback, useEffect, useRef } from 'react';
 
 export interface StationSelectFilterProps {
@@ -44,16 +43,10 @@ export function StationSelectFilter({
   className,
   onStationChange,
 }: StationSelectFilterProps) {
-  const user = useAuthStore((s) => s.user);
-  // Same rule as the backend, which gives these users records from every station.
-  const canSeeAllStations =
-    !!user?.isSuperUser || !!user?.isHqUser || !!user?.roles?.some((r) => r.toLowerCase() === 'system admin');
+  const { user, canSeeAllStations, defaultStationId: workingStationId } = useStationScope();
   const { data: allStations = [] } = useStations();
   const { data: myStations = [] } = useMyStations(!!user && !canSeeAllStations);
   const stations = canSeeAllStations ? allStations : myStations;
-
-  const selectedWorkingStation = useSelectedStationId();
-  const workingStationId = canSeeAllStations ? undefined : (selectedWorkingStation ?? user?.stationId ?? undefined);
 
   // The page starts on the station the user works at, and follows it when they switch.
   const syncedRef = useRef<string | undefined>(undefined);

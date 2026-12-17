@@ -23,7 +23,6 @@ import {
   useToleranceTrend,
   useStationPerformance,
 } from '@/hooks/queries';
-import { getIsHqUser, getStationId } from '@/lib/auth/token';
 import { getEatQuickRange } from '@/lib/utils/dateRange';
 import { buildOverloadTrend } from '@/lib/weighing/overloadTrend';
 import {
@@ -37,17 +36,13 @@ import { useCallback, useMemo, useState } from 'react';
 import { useCurrency } from '@/hooks/useCurrency';
 import { useModuleAccess } from '@/hooks/useModuleAccess';
 import { useOrgSlug } from '@/hooks/useOrgSlug';
+import { useStationScope } from '@/hooks/useStationScope';
 
 // EAT-anchored (not `new Date().toISOString()`, which shifts the calendar day near EAT midnight
 // depending on the viewer's timezone — see src/lib/utils/dateRange.ts).
 function getDefaultReportDateRange() {
   const { from, to } = getEatQuickRange('thisMonth');
   return { dateFrom: from, dateTo: to };
-}
-
-function getDefaultReportStationId(): string {
-  if (typeof window === 'undefined') return 'all';
-  return getIsHqUser() ? 'all' : (getStationId() || 'all');
 }
 
 export default function ReportingPage() {
@@ -68,7 +63,7 @@ function ReportingContent() {
   const { isEnforcement, isCommercial } = useModuleAccess();
 
   const defaultRange = useMemo(() => getDefaultReportDateRange(), []);
-  const defaultStation = useMemo(() => getDefaultReportStationId(), []);
+  const defaultStation = useStationScope().defaultStationId ?? 'all';
   const [dateFrom, setDateFrom] = useState(defaultRange.dateFrom);
   const [dateTo, setDateTo] = useState(defaultRange.dateTo);
 
