@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 interface PreviewState {
@@ -33,12 +33,16 @@ const INITIAL: PreviewState = {
  */
 export function useDocumentPreview() {
   const [state, setState] = useState<PreviewState>(INITIAL);
+  const requestRef = useRef(0);
 
   const openPreview = useCallback(
     async (
-      fetchFn: () => Promise<Blob>,
+      /** Return the blob, or the blob with the file name the server gave it. */
+      fetchFn: () => Promise<Blob | { blob: Blob; fileName: string }>,
       opts: { fileName: string; title?: string; orientation?: 'portrait' | 'landscape' }
     ) => {
+      // A slower earlier document must not replace the one opened after it.
+      const request = ++requestRef.current;
       setState({
         open: true,
         blob: null,
@@ -48,9 +52,12 @@ export function useDocumentPreview() {
         orientation: opts.orientation ?? 'portrait',
       });
       try {
-        const blob = await fetchFn();
-        setState((s) => ({ ...s, blob, isLoading: false }));
+        const result = await fetchFn();
+        if (request !== requestRef.current) return;
+        const { blob, fileName } = result instanceof Blob ? { blob: result, fileName: opts.fileName } : result;
+        setState((s) => ({ ...s, blob, fileName, isLoading: false }));
       } catch {
+        if (request !== requestRef.current) return;
         toast.error('Failed to load document');
         setState((s) => ({ ...s, open: false, isLoading: false }));
       }

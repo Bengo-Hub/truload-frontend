@@ -1,5 +1,7 @@
 "use client";
 
+import { PdfPreviewDialog } from '@/components/shared/PdfPreviewDialog';
+import { useDocumentPreview } from '@/hooks/useDocumentPreview';
 import { useState, useCallback } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import {
@@ -41,12 +43,11 @@ import {
   useAdjournHearing,
   useCompleteHearing,
   useDeleteHearing,
-  useDownloadCourtMinutes,
   useCourts,
   useHearingTypes,
   useHearingOutcomes,
 } from '@/hooks/queries';
-import type { CourtHearingDto } from '@/lib/api/courtHearing';
+import { downloadCourtMinutesPdf, type CourtHearingDto } from '@/lib/api/courtHearing';
 import {
   Calendar,
   Clock,
@@ -80,7 +81,7 @@ export function CourtHearingList({ caseId, caseNo }: CourtHearingListProps) {
   const adjournHearingMutation = useAdjournHearing();
   const completeHearingMutation = useCompleteHearing();
   const deleteHearingMutation = useDeleteHearing();
-  const downloadMinutesMutation = useDownloadCourtMinutes();
+  const { openPreview, previewProps } = useDocumentPreview();
 
   // Modal states
   const [showScheduleModal, setShowScheduleModal] = useState(false);
@@ -243,15 +244,14 @@ export function CourtHearingList({ caseId, caseNo }: CourtHearingListProps) {
     setDeleteHearingTarget(null);
   }, [deleteHearingTarget, deleteHearingMutation, refetch]);
 
-  // Handle download minutes
-  const handleDownloadMinutes = useCallback(async (hearingId: string) => {
-    try {
-      await downloadMinutesMutation.mutateAsync(hearingId);
-      toast.success('Court minutes downloaded');
-    } catch (_error) {
-      toast.error('Failed to download court minutes');
-    }
-  }, [downloadMinutesMutation]);
+  const handleViewMinutes = useCallback(
+    (hearingId: string) =>
+      void openPreview(() => downloadCourtMinutesPdf(hearingId), {
+        fileName: `court-minutes-${hearingId}.pdf`,
+        title: 'Court Minutes',
+      }),
+    [openPreview]
+  );
 
   // Open adjourn modal
   const openAdjournModal = (hearing: CourtHearingDto) => {
@@ -359,9 +359,9 @@ export function CourtHearingList({ caseId, caseNo }: CourtHearingListProps) {
                         <PermissionActionButton
                           permission="case.read"
                           icon={Download}
-                          label="Download Minutes"
-                          onClick={() => handleDownloadMinutes(hearing.id)}
-                          disabled={downloadMinutesMutation.isPending}
+                          label="View Minutes"
+                          onClick={() => handleViewMinutes(hearing.id)}
+                          disabled={previewProps.isLoading}
                           condition={!!hearing.minuteNotes}
                         />
                         <PermissionActionButton
@@ -623,6 +623,7 @@ export function CourtHearingList({ caseId, caseNo }: CourtHearingListProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <PdfPreviewDialog {...previewProps} />
     </>
   );
 }

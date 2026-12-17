@@ -1,5 +1,7 @@
 'use client';
 
+import { PdfPreviewDialog } from '@/components/shared/PdfPreviewDialog';
+import { useDocumentPreview } from '@/hooks/useDocumentPreview';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -744,49 +746,24 @@ export function CommercialWeighingStepper({
     [transactionId]
   );
 
+  const { openPreview, previewProps } = useDocumentPreview();
+
   const handlePrintTicket = useCallback(async () => {
     if (!transactionId) return;
-    try {
-      toast.info('Generating weight ticket PDF...');
-      const blob = await getCommercialTicketPdf(transactionId);
-      const url = window.URL.createObjectURL(blob);
-      const printWindow = window.open(url, '_blank');
-      if (printWindow) {
-        printWindow.focus();
-        toast.success('Weight ticket generated.');
-      } else {
-        await downloadAndSavePdf(
-          () => Promise.resolve(blob),
-          `WeightTicket_${result?.ticketNumber || transactionId}.pdf`
-        );
-        toast.success('Weight ticket downloaded.');
-      }
-    } catch (err) {
-      toast.error('Failed to generate weight ticket.');
-    }
-  }, [transactionId, result?.ticketNumber]);
+    const ticket = result?.ticketNumber || transactionId;
+    await openPreview(() => getCommercialTicketPdf(transactionId), {
+      fileName: `WeightTicket_${ticket}.pdf`,
+      title: `Weight Ticket ${ticket}`,
+    });
+  }, [transactionId, result?.ticketNumber, openPreview]);
 
   const handlePrintInterimTicket = useCallback(async () => {
     if (!transactionId || !result?.firstWeightKg) return;
-    try {
-      toast.info('Generating interim ticket...');
-      const blob = await getInterimTicketPdf(transactionId);
-      const url = window.URL.createObjectURL(blob);
-      const printWindow = window.open(url, '_blank');
-      if (printWindow) {
-        printWindow.focus();
-        toast.success('Interim ticket generated.');
-      } else {
-        await downloadAndSavePdf(
-          () => Promise.resolve(blob),
-          `InterimTicket_${result.ticketNumber}.pdf`
-        );
-        toast.success('Interim ticket downloaded.');
-      }
-    } catch (err) {
-      toast.error('Failed to generate interim ticket.');
-    }
-  }, [transactionId, result?.firstWeightKg, result?.ticketNumber]);
+    await openPreview(() => getInterimTicketPdf(transactionId), {
+      fileName: `InterimTicket_${result.ticketNumber}.pdf`,
+      title: `Interim Ticket ${result.ticketNumber}`,
+    });
+  }, [transactionId, result?.firstWeightKg, result?.ticketNumber, openPreview]);
 
   const handlePrintThermalTicket = useCallback(async () => {
     if (!transactionId) return;
@@ -1771,6 +1748,7 @@ export function CommercialWeighingStepper({
           }}
         />
       )}
+      <PdfPreviewDialog {...previewProps} />
     </div>
   );
 }

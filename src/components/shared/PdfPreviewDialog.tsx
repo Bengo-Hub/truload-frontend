@@ -10,6 +10,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { ShareDocumentMenu } from '@/components/shared/ShareDocumentMenu';
+import { triggerBlobDownload } from '@/lib/api/reports';
 import { Download, Loader2, Printer, X } from 'lucide-react';
 
 interface PdfPreviewDialogProps {
@@ -34,7 +36,7 @@ export function PdfPreviewDialog({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (blob && blob.type === 'application/pdf') {
+    if (blob && (blob.type === 'application/pdf' || blob.type.startsWith('image/'))) {
       const url = window.URL.createObjectURL(blob);
       setPreviewUrl(url);
       return () => {
@@ -46,15 +48,7 @@ export function PdfPreviewDialog({
   }, [blob]);
 
   const handleDownload = () => {
-    if (!blob) return;
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
+    if (blob) triggerBlobDownload(blob, fileName);
   };
 
   const handlePrint = () => {
@@ -87,6 +81,9 @@ export function PdfPreviewDialog({
                 <p className="text-sm text-muted-foreground">Generating document...</p>
               </div>
             </div>
+          ) : previewUrl && blob?.type.startsWith('image/') ? (
+            // eslint-disable-next-line @next/next/no-img-element -- local blob, nothing to optimise
+            <img src={previewUrl} alt={title} className="h-full w-full object-contain" />
           ) : previewUrl ? (
             <iframe
               src={previewUrl}
@@ -120,6 +117,13 @@ export function PdfPreviewDialog({
               Print
             </Button>
           )}
+          <ShareDocumentMenu
+            blob={blob}
+            fileName={fileName}
+            // A generic dialog heading says nothing to the person receiving it.
+            title={/preview/i.test(title) ? fileName.replace(/\.\w+$/, '').replace(/_/g, ' ') : title}
+            disabled={isLoading}
+          />
           <Button onClick={handleDownload} disabled={!blob || isLoading}>
             <Download className="h-4 w-4 mr-2" />
             Download

@@ -1,6 +1,8 @@
 "use client";
 
-import { PdfPreviewModal } from '@/components/common/PdfPreviewModal';
+import { PdfPreviewDialog } from '@/components/shared/PdfPreviewDialog';
+import { useDocumentPreview } from '@/hooks/useDocumentPreview';
+import { fetchPermitPdfBytes } from '@/lib/api/permits';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -436,7 +438,12 @@ export function VehicleDetailsCard({
   fillHeightAndScroll = false,
   highlightMissingFieldLabels = [],
 }: VehicleDetailsCardProps) {
-  const [isPreviewOpen, setIsPreviewOpen] = React.useState(false);
+  const { openPreview, previewProps } = useDocumentPreview();
+  const previewPermit = (permit: { id: string; permitNo: string }) =>
+    openPreview(() => fetchPermitPdfBytes(permit.id), {
+      fileName: `Permit_${permit.permitNo}.pdf`,
+      title: `Permit ${permit.permitNo}`,
+    });
   const hl = (label: string) => highlightMissingFieldLabels.includes(label);
 
   // Live Permit Lookup
@@ -465,14 +472,7 @@ export function VehicleDetailsCard({
         </CardTitle>
       </CardHeader>
       <CardContent className={cn('px-6 pb-6 space-y-4', fillHeightAndScroll && 'flex-1 min-h-0 overflow-y-auto')}>
-        {/* Pdf Preview Modal */}
-        <PdfPreviewModal
-          isOpen={isPreviewOpen}
-          onClose={() => setIsPreviewOpen(false)}
-          title={`Permit: ${foundPermit?.permitNo}`}
-          pdfUrl={foundPermit?.id ? `/api/Permits/${foundPermit.id}/pdf` : undefined}
-          downloadFileName={`Permit_${foundPermit?.permitNo}.pdf`}
-        />
+        <PdfPreviewDialog {...previewProps} />
 
         {/* Act selection moved to top for visibility */}
         {!isCommercial && acts.length > 0 && onActIdChange && (
@@ -622,7 +622,7 @@ export function VehicleDetailsCard({
               </div>
               <Button
                 variant={foundPermit ? "default" : "secondary"}
-                onClick={() => foundPermit ? setIsPreviewOpen(true) : onViewPermit?.()}
+                onClick={() => foundPermit ? previewPermit(foundPermit) : onViewPermit?.()}
                 disabled={!foundPermit && !onViewPermit}
                 className={cn(
                   "font-bold transition-all",

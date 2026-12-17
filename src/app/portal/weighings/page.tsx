@@ -8,6 +8,9 @@
 
 'use client';
 
+import { PdfPreviewDialog } from '@/components/shared/PdfPreviewDialog';
+import { useDocumentPreview } from '@/hooks/useDocumentPreview';
+import { downloadPortalTicketPdf } from '@/lib/api/portal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -24,7 +27,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Pagination, usePagination } from '@/components/ui/pagination';
-import { usePortalWeighings, useDownloadPortalTicket, useBulkDownloadTickets } from '@/hooks/queries/usePortalQueries';
+import { usePortalWeighings, useBulkDownloadTickets } from '@/hooks/queries/usePortalQueries';
 import type { PortalWeighing, PortalWeighingFilters } from '@/types/portal';
 import { AlertTriangle, Archive, Download, Eye, FileText, Loader2, Search, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
@@ -88,7 +91,7 @@ export default function PortalWeighingsPage() {
 
   const { data, isLoading } = usePortalWeighings(filters);
   const { data: subscription } = usePortalSubscription();
-  const downloadMutation = useDownloadPortalTicket();
+  const { openPreview, previewProps } = useDocumentPreview();
   const bulkDownloadMutation = useBulkDownloadTickets();
   const [selectedWeighing, setSelectedWeighing] = useState<PortalWeighing | null>(null);
 
@@ -124,24 +127,13 @@ export default function PortalWeighingsPage() {
     }
   }, [bulkDownloadMutation, dateFrom, dateTo]);
 
-  const handleDownloadPdf = useCallback(
-    async (weighingId: string) => {
-      try {
-        const result = await downloadMutation.mutateAsync(weighingId);
-        const url = window.URL.createObjectURL(result.blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = result.fileName;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-        toast.success('Ticket PDF downloaded');
-      } catch {
-        toast.error('Failed to download ticket PDF');
-      }
-    },
-    [downloadMutation]
+  const handleViewPdf = useCallback(
+    (weighingId: string) =>
+      void openPreview(() => downloadPortalTicketPdf(weighingId), {
+        fileName: `ticket-${weighingId}.pdf`,
+        title: 'Weight Ticket',
+      }),
+    [openPreview]
   );
 
   const tickets = data?.items ?? [];
@@ -301,11 +293,11 @@ export default function PortalWeighingsPage() {
                             variant="ghost"
                             size="sm"
                             className="h-7 w-7 p-0"
-                            title="Download PDF"
-                            disabled={downloadMutation.isPending}
-                            onClick={() => handleDownloadPdf(t.id)}
+                            title="View ticket"
+                            disabled={previewProps.isLoading}
+                            onClick={() => handleViewPdf(t.id)}
                           >
-                            {downloadMutation.isPending ? (
+                            {previewProps.isLoading ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
                               <Download className="h-3.5 w-3.5" />
@@ -378,15 +370,15 @@ export default function PortalWeighingsPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleDownloadPdf(selectedWeighing.id)}
-                      disabled={downloadMutation.isPending}
+                      onClick={() => handleViewPdf(selectedWeighing.id)}
+                      disabled={previewProps.isLoading}
                     >
-                      {downloadMutation.isPending ? (
+                      {previewProps.isLoading ? (
                         <Loader2 className="h-4 w-4 mr-1 animate-spin" />
                       ) : (
                         <Download className="h-4 w-4 mr-1" />
                       )}
-                      Download PDF
+                      View ticket
                     </Button>
                   )}
                 </div>
@@ -395,6 +387,7 @@ export default function PortalWeighingsPage() {
           )}
         </DialogContent>
       </Dialog>
+      <PdfPreviewDialog {...previewProps} />
     </div>
   );
 }

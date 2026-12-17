@@ -1,5 +1,7 @@
 'use client';
 
+import { PdfPreviewDialog } from '@/components/shared/PdfPreviewDialog';
+import { useDocumentPreview } from '@/hooks/useDocumentPreview';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { AppShell } from '@/components/layout/AppShell';
 import { WorkingStationRequiredCard, useNeedsWorkingStation } from '@/components/layout/WorkingStationRequired';
@@ -804,11 +806,17 @@ export default function MultideckWeighingPage() {
     }
   }, [localGroupResults, captureAxleWeight, selectedConfigId, weighingSession?.transactionId, middleware, selectedConfig]);
 
+  const { openPreview, previewProps } = useDocumentPreview();
+
   const handleFinishAndNew = useCallback(async () => {
     // Ensure last minute details are saved
     await handleProceedToDecision();
     if (weighingSession?.transactionId) {
-      await downloadWeightTicketPdf(weighingSession.transactionId);
+      const { transactionId, ticketNumber: ticket } = weighingSession;
+      await openPreview(() => downloadWeightTicketPdf(transactionId), {
+        fileName: `WeightTicket_${ticket}.pdf`,
+        title: `Weight Ticket ${ticket}`,
+      });
     }
     resetSession();
     middleware.resetSession();
@@ -836,7 +844,7 @@ export default function MultideckWeighingPage() {
     setSelectedActId(undefined);
     setComment('');
     toast.success('Transaction completed.');
-  }, [weighingSession, resetSession, middleware, queryClient, handleProceedToDecision]);
+  }, [weighingSession, resetSession, middleware, queryClient, handleProceedToDecision, openPreview]);
 
   const handleSendToYard = useCallback(async () => {
     if (!weighingSession?.transactionId || !currentStation?.id) return;
@@ -1528,6 +1536,7 @@ export default function MultideckWeighingPage() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+        <PdfPreviewDialog {...previewProps} />
       </ProtectedRoute>
     </AppShell>
   );

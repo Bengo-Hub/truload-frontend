@@ -1,5 +1,7 @@
 'use client';
 
+import { PdfPreviewDialog } from '@/components/shared/PdfPreviewDialog';
+import { useDocumentPreview } from '@/hooks/useDocumentPreview';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { AppShell } from '@/components/layout/AppShell';
 import { WorkingStationRequiredCard, useNeedsWorkingStation } from '@/components/layout/WorkingStationRequired';
@@ -57,7 +59,6 @@ import { useOrgSlug } from '@/hooks/useOrgSlug';
 import { useWeighing } from '@/hooks/useWeighing';
 import { useWeighingUI } from '@/hooks/useWeighingUI';
 import {
-  downloadAndSavePdf,
   downloadWeightTicketPdf,
   ScaleTest,
   UpdateWeighingRequest,
@@ -1308,6 +1309,8 @@ export default function MobileWeighingPage() {
 
   // Decision Panel Action Handlers
 
+  const { openPreview, previewProps } = useDocumentPreview();
+
   // Print weight ticket - calls backend PDF endpoint
   const handlePrintTicket = useCallback(async () => {
     if (!weighingSession?.transactionId) {
@@ -1315,39 +1318,13 @@ export default function MobileWeighingPage() {
       return;
     }
 
-    try {
-      toast.info('Generating weight ticket PDF...', {
-        description: `Ticket: ${ticketNumber || weighingSession.ticketNumber}`,
-      });
-
-      // Download PDF from backend and open in new window for printing
-      const pdfBlob = await downloadWeightTicketPdf(weighingSession.transactionId);
-      const pdfUrl = window.URL.createObjectURL(pdfBlob);
-
-      // Open PDF in new window for printing/preview
-      const printWindow = window.open(pdfUrl, '_blank');
-      if (printWindow) {
-        printWindow.focus();
-        toast.success('Weight ticket generated successfully', {
-          description: 'PDF opened in new window',
-        });
-      } else {
-        // Fallback: trigger download if popup blocked
-        await downloadAndSavePdf(
-          () => Promise.resolve(pdfBlob),
-          `WeightTicket_${ticketNumber || weighingSession.ticketNumber}.pdf`
-        );
-        toast.success('Weight ticket downloaded', {
-          description: 'Check your downloads folder',
-        });
-      }
-    } catch (error) {
-      console.error('Failed to print ticket:', error);
-      toast.error('Failed to generate weight ticket', {
-        description: error instanceof Error ? error.message : 'Please try again',
-      });
-    }
-  }, [weighingSession, ticketNumber]);
+    const transactionId = weighingSession.transactionId;
+    const ticket = ticketNumber || weighingSession.ticketNumber;
+    await openPreview(() => downloadWeightTicketPdf(transactionId), {
+      fileName: `WeightTicket_${ticket}.pdf`,
+      title: `Weight Ticket ${ticket}`,
+    });
+  }, [weighingSession, ticketNumber, openPreview]);
 
   // Tag vehicle - creates a tag in the backend
   const _handleTagVehicle = useCallback(async () => {
@@ -2039,6 +2016,7 @@ export default function MobileWeighingPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <PdfPreviewDialog {...previewProps} />
     </AppShell>
   );
 }

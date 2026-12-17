@@ -2,10 +2,11 @@
 
 /**
  * Centralized station filter for list/report pages.
- * - Superuser or HQ users: dropdown with "All stations" + all org stations; selection used for drill-down and X-Station-ID.
- * - System Admins at a field station: same dropdown, but it only filters the page; their working
- *   station (where new records are saved) stays as set in the header switcher.
- * - Everyone else: only their assigned station is shown, field is disabled (no "All Stations" or other stations).
+ * - Admins (Superuser, HQ, System Admin): "All stations" plus every station, starting on all.
+ * - Everyone else: only the stations they are assigned to, starting on the one they work at. With
+ *   a single station the field is locked.
+ * It only filters the page. The working station, where new records are saved, is changed in the
+ * header switcher.
  */
 
 import { Label } from '@/components/ui/label';
@@ -16,21 +17,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useStations } from '@/hooks/queries/useWeighingQueries';
-import { setSelectedStationId } from '@/lib/auth/token';
+import { useMyStations, useStations } from '@/hooks/queries/useWeighingQueries';
 import { useSelectedStationId } from '@/hooks/useWorkingStation';
 import { useAuthStore } from '@/stores/auth.store';
 import { useCallback, useEffect, useRef } from 'react';
 
 export interface StationSelectFilterProps {
-  /** Current filter value (station id or 'all'). For non-HQ/non-superuser this is ignored and user's station is used. */
+  /** Current filter value (station id or 'all'). */
   value?: string | null;
-  /** Called when selection changes. For HQ/superuser: new station id or undefined for "all". For others: only user's stationId. */
+  /** Called when selection changes: station id, or undefined for "all" (admins only). */
   onValueChange?: (stationId: string | undefined) => void;
   label?: string;
   placeholder?: string;
   className?: string;
-  /** Optional: trigger refetch when HQ user changes station (e.g. queryClient.invalidateQueries). */
+  /** Optional: called after the user picks another station. */
   onStationChange?: () => void;
 }
 
@@ -45,54 +45,34 @@ export function StationSelectFilter({
   onStationChange,
 }: StationSelectFilterProps) {
   const user = useAuthStore((s) => s.user);
-  const isSuperUser = user?.isSuperUser ?? false;
-  const isHqUser = user?.isHqUser ?? false;
-  // Same rule as the backend, which gives System Admins records from every station.
-  const isFilterOnly =
-    !isSuperUser && !isHqUser && !!user?.roles?.some((r) => r.toLowerCase() === 'system admin');
-  /** Others see only their assigned station and the field is disabled. */
-  const canSelectStation = isSuperUser || isHqUser || isFilterOnly;
-  const { data: stations = [] } = useStations();
+  // Same rule as the backend, which gives these users records from every station.
+  const canSeeAllStations =
+    !!user?.isSuperUser || !!user?.isHqUser || !!user?.roles?.some((r) => r.toLowerCase() === 'system admin');
+  const { data: allStations = [] } = useStations();
+  const { data: myStations = [] } = useMyStations(!!user && !canSeeAllStations);
+  const stations = canSeeAllStations ? allStations : myStations;
 
-  // Shared with the working station switcher in the header, so both stay in step.
-  const hqSelected = useSelectedStationId();
-  // Non-HQ users see the station they are working at (their primary unless they switched).
-  const userStationId = (canSelectStation ? null : hqSelected) ?? user?.stationId ?? undefined;
+  const selectedWorkingStation = useSelectedStationId();
+  const workingStationId = canSeeAllStations ? undefined : (selectedWorkingStation ?? user?.stationId ?? undefined);
 
-  const effectiveValue = isFilterOnly
-    ? (value ?? ALL_STATIONS_VALUE)
-    : canSelectStation
-      ? (hqSelected ?? ALL_STATIONS_VALUE)
-      : (userStationId ?? ALL_STATIONS_VALUE);
-
-  // Sync parent filter with non-HQ/non-superuser user's station on mount (once only)
-  const syncedRef = useRef(false);
+  // The page starts on the station the user works at, and follows it when they switch.
+  const syncedRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!syncedRef.current && !canSelectStation && userStationId && onValueChange) {
-      syncedRef.current = true;
-      onValueChange(userStationId);
-    }
+    if (!workingStationId || syncedRef.current === workingStationId) return;
+    syncedRef.current = workingStationId;
+    onValueChange?.(workingStationId);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canSelectStation, userStationId]);
+  }, [workingStationId]);
 
   const handleChange = useCallback(
     (newValue: string) => {
-      if (canSelectStation) {
-        const stationId = newValue === ALL_STATIONS_VALUE ? null : newValue;
-        if (!isFilterOnly) setSelectedStationId(stationId);
-        onValueChange?.(stationId ?? undefined);
-        onStationChange?.();
-      } else {
-        onValueChange?.(userStationId);
-      }
+      onValueChange?.(newValue === ALL_STATIONS_VALUE ? undefined : newValue);
+      onStationChange?.();
     },
-    [canSelectStation, isFilterOnly, userStationId, onValueChange, onStationChange]
+    [onValueChange, onStationChange]
   );
 
-  const myStation = userStationId ? stations.find((s) => s.id === userStationId) : null;
-
-  if (!canSelectStation) {
-    // Non-superuser and non-HQ: show only their assigned station, disabled (no dropdown, no "All Stations")
+  if (!canSeeAllStations && stations.length <= 1) {
     return (
       <div className={className}>
         {label && <Label className="text-xs text-gray-500">{label}</Label>}
@@ -101,13 +81,14 @@ export function StationSelectFilter({
           aria-disabled="true"
           title="You can only view data for your assigned station."
         >
-          {myStation ? myStation.name : userStationId ? 'Your station' : '—'}
+          {stations[0]?.name ?? (workingStationId ? 'Your station' : 'No station assigned')}
         </div>
       </div>
     );
   }
 
-  // Superuser or HQ: full dropdown with "All stations" + all org stations
+  const effectiveValue = value && value !== ALL_STATIONS_VALUE ? value : (workingStationId ?? ALL_STATIONS_VALUE);
+
   return (
     <div className={className}>
       {label && <Label className="text-xs text-gray-500">{label}</Label>}
@@ -116,7 +97,7 @@ export function StationSelectFilter({
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={ALL_STATIONS_VALUE}>{placeholder}</SelectItem>
+          {canSeeAllStations && <SelectItem value={ALL_STATIONS_VALUE}>{placeholder}</SelectItem>}
           {stations.map((s) => (
             <SelectItem key={s.id} value={s.id}>
               {s.name}

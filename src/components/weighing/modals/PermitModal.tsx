@@ -30,7 +30,9 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { PdfPreviewModal } from '@/components/common/PdfPreviewModal';
+import { PdfPreviewDialog } from '@/components/shared/PdfPreviewDialog';
+import { useDocumentPreview } from '@/hooks/useDocumentPreview';
+import { fetchPermitPdfBytes } from '@/lib/api/permits';
 import { toast } from 'sonner';
 
 interface PermitModalProps {
@@ -51,8 +53,12 @@ export function PermitModal({
   const isLoading = permitsQuery.isLoading;
   const revokePermit = useRevokePermit();
   const extendPermit = useExtendPermit();
-  const [selectedPermit, setSelectedPermit] = React.useState<Permit | null>(null);
-  const [isPreviewOpen, setIsPreviewOpen] = React.useState(false);
+  const { openPreview, previewProps } = useDocumentPreview();
+  const previewPermit = (permit: { id: string; permitNo: string }) =>
+    openPreview(() => fetchPermitPdfBytes(permit.id), {
+      fileName: `Permit_${permit.permitNo}.pdf`,
+      title: `Permit ${permit.permitNo}`,
+    });
   const [isExtending, setIsExtending] = React.useState(false);
   const [newValidTo, setNewValidTo] = React.useState('');
 
@@ -140,7 +146,7 @@ export function PermitModal({
                      <p className="text-slate-500 font-medium">{activePermit.permitTypeName}</p>
                    </div>
                    <div className="flex gap-2">
-                     <Button variant="outline" size="sm" onClick={() => { setSelectedPermit(activePermit); setIsPreviewOpen(true); }} className="bg-white hover:bg-slate-50 border-slate-200 shadow-sm">
+                     <Button variant="outline" size="sm" onClick={() => previewPermit(activePermit)} className="bg-white hover:bg-slate-50 border-slate-200 shadow-sm">
                         <Eye className="h-4 w-4 mr-2 text-blue-600" />
                         Preview PDF
                      </Button>
@@ -281,13 +287,7 @@ export function PermitModal({
            </Button>
         </DialogFooter>
 
-        <PdfPreviewModal
-          isOpen={isPreviewOpen}
-          onClose={() => setIsPreviewOpen(false)}
-          title={`Permit: ${selectedPermit?.permitNo}`}
-          pdfUrl={selectedPermit?.id ? `/api/Permits/${selectedPermit.id}/pdf` : undefined}
-          downloadFileName={`Permit_${selectedPermit?.permitNo}.pdf`}
-        />
+        <PdfPreviewDialog {...previewProps} />
       </DialogContent>
     </Dialog>
   );

@@ -17,8 +17,8 @@ import type { CaseDocumentDto } from '@/lib/api/caseDocuments';
 import { apiClient } from '@/lib/api/client';
 import { PdfPreviewDialog } from '@/components/shared/PdfPreviewDialog';
 import { useDocumentPreview } from '@/hooks/useDocumentPreview';
-import { useCaseSettlements, useDownloadScannedSettlement } from '@/hooks/queries/useSettlementQueries';
-import { downloadSettlementPdf } from '@/lib/api/settlements';
+import { useCaseSettlements } from '@/hooks/queries/useSettlementQueries';
+import { downloadScannedSettlement, downloadSettlementPdf, type SettlementDto } from '@/lib/api/settlements';
 import { SettlementStatusBadge } from '@/components/case/SettlementStatusBadge';
 import {
   Download,
@@ -62,7 +62,18 @@ export function DocumentsTab({ caseId }: DocumentsTabProps) {
   const { data: summary } = useCaseDocumentSummary(caseId);
   const { openPreview, previewProps } = useDocumentPreview();
   const { data: settlements = [] } = useCaseSettlements(caseId);
-  const downloadScanned = useDownloadScannedSettlement();
+
+  const handleViewScanned = (settlement: SettlementDto) => {
+    const name = `settlement-${settlement.documentNumber ?? settlement.id}-scanned`;
+    void openPreview(
+      async () => {
+        const blob = await downloadScannedSettlement(settlement.id);
+        const ext = blob.type === 'application/pdf' ? 'pdf' : blob.type === 'image/png' ? 'png' : 'jpg';
+        return { blob, fileName: `${name}.${ext}` };
+      },
+      { fileName: name, title: `Signed settlement ${settlement.documentNumber ?? ''}`.trim() }
+    );
+  };
 
   const handleDownload = (doc: CaseDocumentDto) => {
     // For subfiles with external (non-API) URLs, open in a new tab — these are
@@ -241,8 +252,8 @@ export function DocumentsTab({ caseId }: DocumentsTabProps) {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => downloadScanned.mutate(s)}
-                              disabled={downloadScanned.isPending}
+                              onClick={() => handleViewScanned(s)}
+                              disabled={previewProps.isLoading}
                             >
                               <Download className="mr-1 h-4 w-4" />
                               Scanned copy

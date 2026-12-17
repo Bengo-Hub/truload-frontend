@@ -175,7 +175,16 @@ export function ModuleReportSelector() {
         // CSV/Excel - trigger immediate download via the shared helper (was previously its own
         // inline create-anchor/click/revoke block, duplicated across 3+ places in this frontend)
         triggerBlobDownload(result.blob, result.fileName);
-        toast.success('CSV report downloaded');
+        toast.success(`${format === 'xlsx' ? 'Excel' : 'CSV'} report downloaded`, {
+          action: {
+            label: 'Share',
+            onClick: () => {
+              setPreviewBlob(result.blob);
+              setPreviewFileName(result.fileName);
+              setPreviewOpen(true);
+            },
+          },
+        });
       }
     } catch {
       toast.error('Failed to generate report. Please try again.');
