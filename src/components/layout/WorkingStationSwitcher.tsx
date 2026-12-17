@@ -21,6 +21,7 @@ import { useMyStations } from '@/hooks/queries/useWeighingQueries';
 import { useSelectedStationId, useSetWorkingStation } from '@/hooks/useWorkingStation';
 import type { MyStation } from '@/lib/api/weighing';
 import { getIsPlatformOwner } from '@/lib/auth/token';
+import { weighableStations } from '@/lib/weighing/weighableStations';
 import { useAuthStore } from '@/stores/auth.store';
 import { cn } from '@/lib/utils';
 
@@ -29,7 +30,7 @@ const ALL_STATIONS = '__all__';
 interface WorkingStationSwitcherProps {
   /** Show even when the user has only one station (used by the pick-a-station prompt). */
   alwaysShow?: boolean;
-  /** Offer "All stations" for HQ users. Off where a concrete station is needed, such as weighing. */
+  /** Offer "All stations" and headquarters. Off where a weighing station is needed. */
   allowAllStations?: boolean;
   className?: string;
 }
@@ -62,7 +63,11 @@ export function WorkingStationSwitcher({
 }: WorkingStationSwitcherProps) {
   const user = useAuthStore((s) => s.user);
   const isPlatformOwner = typeof window !== 'undefined' && getIsPlatformOwner();
-  const { data: stations = [], isSuccess } = useMyStations(!!user && !isPlatformOwner);
+  const { data: myStations = [], isSuccess } = useMyStations(!!user && !isPlatformOwner);
+  const stations = useMemo(
+    () => (allowAllStations ? myStations : weighableStations(myStations)),
+    [allowAllStations, myStations]
+  );
   const selectedId = useSelectedStationId();
   const setWorkingStation = useSetWorkingStation();
   const isHqUser = !!user?.isHqUser;
@@ -75,10 +80,10 @@ export function WorkingStationSwitcher({
   // Drop a saved station the user can no longer work at.
   useEffect(() => {
     if (!isSuccess || !selectedId) return;
-    if (!stations.some((s) => s.id === selectedId)) {
+    if (!myStations.some((s) => s.id === selectedId)) {
       setWorkingStation(null);
     }
-  }, [isSuccess, selectedId, stations, setWorkingStation]);
+  }, [isSuccess, selectedId, myStations, setWorkingStation]);
 
   const primary = stations.find((s) => s.isPrimary) ?? stations.find((s) => s.id === user?.stationId);
   const showAll = isHqUser && allowAllStations;
