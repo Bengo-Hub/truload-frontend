@@ -3,7 +3,9 @@
 /**
  * Centralized station filter for list/report pages.
  * - Superuser or HQ users: dropdown with "All stations" + all org stations; selection used for drill-down and X-Station-ID.
- * - Non-superuser and non-HQ users: only their assigned station is shown, field is disabled (no "All Stations" or other stations).
+ * - System Admins at a field station: same dropdown, but it only filters the page; their working
+ *   station (where new records are saved) stays as set in the header switcher.
+ * - Everyone else: only their assigned station is shown, field is disabled (no "All Stations" or other stations).
  */
 
 import { Label } from '@/components/ui/label';
@@ -45,8 +47,11 @@ export function StationSelectFilter({
   const user = useAuthStore((s) => s.user);
   const isSuperUser = user?.isSuperUser ?? false;
   const isHqUser = user?.isHqUser ?? false;
-  /** Only superuser or HQ users can change station; others see only their assigned station and field is disabled. */
-  const canSelectStation = isSuperUser || isHqUser;
+  // Same rule as the backend, which gives System Admins records from every station.
+  const isFilterOnly =
+    !isSuperUser && !isHqUser && !!user?.roles?.some((r) => r.toLowerCase() === 'system admin');
+  /** Others see only their assigned station and the field is disabled. */
+  const canSelectStation = isSuperUser || isHqUser || isFilterOnly;
   const { data: stations = [] } = useStations();
 
   // Shared with the working station switcher in the header, so both stay in step.
@@ -54,9 +59,11 @@ export function StationSelectFilter({
   // Non-HQ users see the station they are working at (their primary unless they switched).
   const userStationId = (canSelectStation ? null : hqSelected) ?? user?.stationId ?? undefined;
 
-  const effectiveValue = canSelectStation
-    ? (hqSelected ?? ALL_STATIONS_VALUE)
-    : (userStationId ?? ALL_STATIONS_VALUE);
+  const effectiveValue = isFilterOnly
+    ? (value ?? ALL_STATIONS_VALUE)
+    : canSelectStation
+      ? (hqSelected ?? ALL_STATIONS_VALUE)
+      : (userStationId ?? ALL_STATIONS_VALUE);
 
   // Sync parent filter with non-HQ/non-superuser user's station on mount (once only)
   const syncedRef = useRef(false);
@@ -72,14 +79,14 @@ export function StationSelectFilter({
     (newValue: string) => {
       if (canSelectStation) {
         const stationId = newValue === ALL_STATIONS_VALUE ? null : newValue;
-        setSelectedStationId(stationId);
+        if (!isFilterOnly) setSelectedStationId(stationId);
         onValueChange?.(stationId ?? undefined);
         onStationChange?.();
       } else {
         onValueChange?.(userStationId);
       }
     },
-    [canSelectStation, userStationId, onValueChange, onStationChange]
+    [canSelectStation, isFilterOnly, userStationId, onValueChange, onStationChange]
   );
 
   const myStation = userStationId ? stations.find((s) => s.id === userStationId) : null;

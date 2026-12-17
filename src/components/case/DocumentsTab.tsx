@@ -76,7 +76,9 @@ export function DocumentsTab({ caseId }: DocumentsTabProps) {
     // a direct download.
     openPreview(
       async () => {
-        const response = await apiClient.get(doc.downloadUrl, { responseType: 'blob' });
+        // The API returns full paths (/api/v1/...), and apiClient adds that prefix itself.
+        const path = doc.downloadUrl.replace(/^\/api\/v1(?=\/)/, '');
+        const response = await apiClient.get(path, { responseType: 'blob' });
         return new Blob([response.data], { type: 'application/pdf' });
       },
       { fileName: `${doc.displayName}.pdf`, title: doc.displayName }
